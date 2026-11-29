@@ -409,6 +409,9 @@ pub enum Request {
         description: String,
         /// The instructions (Markdown).
         instructions: String,
+        /// Run it in a helper (`true`) or in the conversation (`false`); none: as it is.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        helper: Option<bool>,
     },
     /// Ask the model for a safer version of one of the person's own skills: the same job without
     /// deleting, sending, handling keys or running downloads on its own (it asks the person
@@ -1547,6 +1550,15 @@ pub struct SkillInfo {
     /// written by hand).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rating: Option<String>,
+    /// Times it's been used.
+    #[serde(default)]
+    pub uses: u32,
+    /// When it was last used (Unix ms).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used: Option<i64>,
+    /// Not used for a month (since it was made, if never): worth keeping, renaming or removing?
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stale: bool,
 }
 
 /// One of the person's own skills in full.

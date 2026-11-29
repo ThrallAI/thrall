@@ -139,6 +139,58 @@ pub const SKILL_SOURCE_MY_WORK: &str = "my_work";
 /// `learned_from` for a skill made from the person's files.
 pub const SKILL_SOURCE_FILES: &str = "files";
 
+/// A learned skill's name: the job in this many words (`cast-to-tv`).
+pub const SKILL_NAME_MIN_WORDS: usize = 2;
+pub const SKILL_NAME_MAX_WORDS: usize = 4;
+/// A learned skill's description starts like this (the kind of task, not one incident).
+pub const SKILL_DESCRIPTION_START: &str = "Use when";
+/// How many "When to use" and "When not to use" lines a learned skill has.
+pub const SKILL_WHEN_MIN: usize = 2;
+pub const SKILL_WHEN_MAX: usize = 5;
+pub const SKILL_NOT_MIN: usize = 1;
+pub const SKILL_NOT_MAX: usize = 5;
+/// The headings a learned skill's instructions start with.
+pub const SKILL_WHEN_HEADING: &str = "## When to use";
+pub const SKILL_NOT_HEADING: &str = "## When not to use";
+pub const SKILL_STEPS_HEADING: &str = "## Steps";
+/// `run_in` for a skill that runs in the conversation (short checklists).
+pub const SKILL_RUN_CHAT: &str = "chat";
+/// Two skills with at least this many words in common (name and description, words of
+/// `SKILL_SIMILAR_MIN_CHARS`+ letters, not in `SKILL_SIMILAR_IGNORE`) count as similar.
+pub const SKILL_SIMILAR_MIN_SHARED: usize = 3;
+pub const SKILL_SIMILAR_MIN_CHARS: usize = 4;
+pub const SKILL_SIMILAR_IGNORE: &[&str] = &[
+    "when", "user", "asks", "with", "from", "that", "this", "into", "your", "what", "they",
+    "their", "have", "want", "wants", "about", "after", "before", "need", "needs", "using", "then",
+    "them", "there", "where", "which", "while", "file", "files",
+];
+/// Importing someone else's skill folder: at most this many extra files, this many bytes in all.
+pub const SKILL_IMPORT_MAX_FILES: usize = 50;
+pub const SKILL_IMPORT_MAX_BYTES: u64 = 5 * 1024 * 1024;
+/// Extra files that make an imported skill High: scripts and programs it could run.
+pub const SKILL_IMPORT_SCRIPT_EXTS: &[&str] = &[
+    "py", "ps1", "psm1", "bat", "cmd", "sh", "bash", "js", "mjs", "cjs", "ts", "exe", "dll", "vbs",
+    "rb", "pl", "php", "jar",
+];
+
+/// An imported skill's card shows each brought text file in full, up to this many bytes each;
+/// a bigger or non-text file is named but not shown.
+pub const SKILL_IMPORT_SHOW_MAX_BYTES: u64 = 64 * 1024;
+
+/// The first line of an imported skill's instructions, then where it came from.
+pub const SKILL_IMPORTED_NOTE: &str = "Imported from";
+
+/// In the data folder: how often each of the person's skills was used, and when last.
+pub const SKILL_USAGE_FILE: &str = "skill-usage.json";
+/// A skill not used for this many days (since it was made, if never) is flagged in Settings.
+pub const SKILL_STALE_DAYS: i64 = 30;
+/// Milliseconds in a day.
+pub const DAY_MS: i64 = 86_400_000;
+
+/// Read before a loaded skill whose instructions have a "When not to use" section.
+pub const SKILL_NOT_FOR_NOTE: &str = "Check \"When not to use\" first: if this task matches one \
+of those, don't follow this skill; do the task your usual way and say why.";
+
 /// Helper types folder name (in the data folder and in a project's `.thrall`).
 pub const AGENTS_DIR: &str = "agents";
 /// A helper type's file extension.

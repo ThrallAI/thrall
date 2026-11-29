@@ -195,6 +195,16 @@ export const RATING_LABELS: Readonly<Record<string, string>> = {
   high: "High risk",
 };
 
+/** How often a skill has been used, for its row in Settings → Your skills. */
+export function skillUses(n: number): string {
+  if (n === 0) return "Never used";
+  if (n === 1) return "Used once";
+  return `Used ${n} times`;
+}
+/** A skill not used for a month. */
+export const SKILL_STALE_LABEL = "Unused for a month";
+export const SKILL_STALE_HINT = "Keep it, rename it (Open → change its name and description so it's found), or remove it.";
+
 /** The personality written in the person's own words (`personality.set {preset}`). */
 export const PERSONALITY_CUSTOM = "custom";
 

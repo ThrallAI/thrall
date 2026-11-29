@@ -9,10 +9,15 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::constants::{DAY_MS, SKILL_STALE_DAYS, SKILL_USAGE_FILE};
 use crate::constants::{
     PROJECT_DIR, SKILL_FILE, SKILL_MAX_CHARS, SKILL_NAME_MAX_CHARS, SKILL_RISK_COMMANDS,
     SKILL_RISK_DELETES, SKILL_RISK_RUNS_DOWNLOADS, SKILL_RISK_SECRETS, SKILL_RISK_SENDS,
     SKILL_RUN_HELPER, SKILL_SOURCE_FILES, SKILL_SOURCE_MY_WORK, SKILL_SOURCE_USER, SKILLS_DIR,
+};
+use crate::constants::{
+    SKILL_NAME_MAX_WORDS, SKILL_NAME_MIN_WORDS, SKILL_NOT_HEADING, SKILL_SIMILAR_IGNORE,
+    SKILL_SIMILAR_MIN_CHARS, SKILL_SIMILAR_MIN_SHARED, SKILL_STEPS_HEADING, SKILL_WHEN_HEADING,
 };
 
 /// One skill.
@@ -52,6 +57,15 @@ impl Rating {
             Self::Low => "low",
             Self::Medium => "medium",
             Self::High => "high",
+        }
+    }
+
+    /// As people read it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::Medium => "Medium",
+            Self::High => "High",
         }
     }
 
@@ -222,6 +236,135 @@ pub fn skill_file(
     out
 }
 
+/// How much one skill has been used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub struct Usage {
+    /// Times it was used.
+    pub uses: u32,
+    /// When last (Unix ms).
+    pub last: i64,
+}
+
+/// Now, in Unix ms.
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+        .unwrap_or_default()
+}
+
+/// How much each of the person's skills (data folder `data`) has been used, by name.
+pub fn usage(data: &Path) -> std::collections::BTreeMap<String, Usage> {
+    std::fs::read_to_string(data.join(SKILL_USAGE_FILE))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn save_usage(data: &Path, all: &std::collections::BTreeMap<String, Usage>) {
+    if let Ok(text) = serde_json::to_string_pretty(all) {
+        let _ = std::fs::write(data.join(SKILL_USAGE_FILE), text);
+    }
+}
+
+/// Count one use of skill `name` now.
+pub fn record_use(data: &Path, name: &str) {
+    let mut all = usage(data);
+    let entry = all.entry(name.to_owned()).or_default();
+    entry.uses = entry.uses.saturating_add(1);
+    entry.last = now_ms();
+    save_usage(data, &all);
+}
+
+/// A renamed skill keeps its count.
+pub fn rename_usage(data: &Path, old: &str, new: &str) {
+    let mut all = usage(data);
+    if let Some(u) = all.remove(old) {
+        all.insert(new.to_owned(), u);
+        save_usage(data, &all);
+    }
+}
+
+/// A removed skill's count goes with it.
+pub fn forget_usage(data: &Path, name: &str) {
+    let mut all = usage(data);
+    if all.remove(name).is_some() {
+        save_usage(data, &all);
+    }
+}
+
+/// When the skill in `dir` was made (its `SKILL.md`), in Unix ms.
+pub fn added(dir: &Path) -> Option<i64> {
+    let meta = std::fs::metadata(dir.join(SKILL_FILE)).ok()?;
+    let at = meta.created().or_else(|_| meta.modified()).ok()?;
+    at.duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+}
+
+/// Whether a skill has gone unused for `SKILL_STALE_DAYS`: since its last use, or since it was
+/// made if it was never used.
+pub fn stale(used: Option<Usage>, added: Option<i64>, now: i64) -> bool {
+    let since = used.map(|u| u.last).or(added);
+    since.is_some_and(|t| now - t > SKILL_STALE_DAYS * DAY_MS)
+}
+
+/// A learned skill's instructions: "When to use" and "When not to use" first, then the steps.
+pub fn learned_body(when: &[String], not_for: &[String], steps: &str) -> String {
+    let list = |items: &[String]| {
+        items
+            .iter()
+            .map(|i| format!("- {}", i.split_whitespace().collect::<Vec<_>>().join(" ")))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let steps = steps.trim();
+    let steps = if steps.starts_with('#') {
+        steps.to_owned()
+    } else {
+        format!("{SKILL_STEPS_HEADING}\n\n{steps}")
+    };
+    format!(
+        "{SKILL_WHEN_HEADING}\n\n{}\n\n{SKILL_NOT_HEADING}\n\n{}\n\n{steps}",
+        list(when),
+        list(not_for)
+    )
+}
+
+/// Why `slug` isn't a good learned-skill name (the job in 2 to 4 words), if it isn't.
+pub fn name_problem(slug: &str) -> Option<String> {
+    let words = slug.split(['-', '_']).filter(|w| !w.is_empty()).count();
+    (!(SKILL_NAME_MIN_WORDS..=SKILL_NAME_MAX_WORDS).contains(&words)).then(|| {
+        format!(
+            "name the job in {SKILL_NAME_MIN_WORDS} to {SKILL_NAME_MAX_WORDS} words, verb first, \
+             not the one problem it solved (like cast-to-tv or setup-python-tool); \"{slug}\" has \
+             {words}"
+        )
+    })
+}
+
+/// The words that say what a skill is about (for finding similar ones).
+fn topic_words(text: &str) -> std::collections::BTreeSet<String> {
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= SKILL_SIMILAR_MIN_CHARS)
+        .filter(|w| !SKILL_SIMILAR_IGNORE.contains(w))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The skills in `skills` that look like the same job as `name` + `description`.
+pub fn similar<'a>(skills: &'a [Skill], name: &str, description: &str) -> Vec<&'a Skill> {
+    let wanted = topic_words(&format!("{} {description}", name.replace('-', " ")));
+    skills
+        .iter()
+        .filter(|s| {
+            let theirs = topic_words(&format!("{} {}", s.name.replace('-', " "), s.description));
+            wanted.intersection(&theirs).count() >= SKILL_SIMILAR_MIN_SHARED
+        })
+        .collect()
+}
+
 /// Where a learned skill's knowledge came from (`skill_propose {learned_from}`).
 pub fn source_rating(source: &str) -> Rating {
     match source.trim().to_ascii_lowercase().as_str() {
@@ -268,6 +411,19 @@ pub fn rate(source: &str, body: &str) -> (Rating, Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_removed_skill_loses_its_use_count() {
+        let dir = std::env::temp_dir().join(format!("thrall-skill-use-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        record_use(&dir, "keep-me");
+        record_use(&dir, "drop-me");
+        forget_usage(&dir, "drop-me");
+        let u = usage(&dir);
+        assert!(u.contains_key("keep-me") && !u.contains_key("drop-me"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn learned_skills_are_rated_by_source_and_by_what_they_do() {
@@ -332,6 +488,69 @@ mod tests {
         assert_eq!(slug("Release Notes!").as_deref(), Some("release-notes"));
         assert_eq!(slug("  ../x  ").as_deref(), Some("x"));
         assert_eq!(slug("??"), None);
+    }
+
+    #[test]
+    fn learned_names_are_the_job_in_a_few_words() {
+        assert!(name_problem("cast-to-tv").is_none());
+        assert!(name_problem("setup-python-tool").is_none());
+        assert!(name_problem("haiku").is_some());
+        assert!(name_problem("diagnose-chromecast-cast-dies-at-zero-bytes").is_some());
+    }
+
+    #[test]
+    fn unused_skills_are_flagged_after_a_month() {
+        let now = 100 * DAY_MS;
+        let recent = Usage {
+            uses: 2,
+            last: now - DAY_MS,
+        };
+        let old = Usage {
+            uses: 2,
+            last: now - 40 * DAY_MS,
+        };
+        assert!(!stale(Some(recent), Some(0), now));
+        assert!(stale(Some(old), Some(now), now));
+        assert!(
+            stale(None, Some(now - 31 * DAY_MS), now),
+            "never used since made"
+        );
+        assert!(!stale(None, Some(now - DAY_MS), now));
+    }
+
+    #[test]
+    fn unrelated_skills_are_not_similar() {
+        let skill = |name: &str, description: &str| Skill {
+            name: name.into(),
+            description: description.into(),
+            dir: PathBuf::new(),
+            body: String::new(),
+            helper: true,
+            personal: true,
+            rating: None,
+        };
+        let have = [
+            skill("cast-to-tv", "Use when casting video to a television fails"),
+            skill(
+                "setup-python-tool",
+                "Use when starting a new Python command-line tool",
+            ),
+        ];
+        let close = similar(
+            &have,
+            "fix-tv-casting",
+            "Use when casting video to the lounge television fails",
+        );
+        assert_eq!(close.len(), 1);
+        assert_eq!(close[0].name, "cast-to-tv");
+        assert!(
+            similar(
+                &have,
+                "write-release-notes",
+                "Use when writing release notes"
+            )
+            .is_empty()
+        );
     }
 
     #[test]

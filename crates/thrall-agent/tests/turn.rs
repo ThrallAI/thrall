@@ -2971,7 +2971,7 @@ async fn a_risky_learned_skill_is_put_to_the_person_first() {
         tool_call(
             "c1",
             "skill_propose",
-            r#"{"name": "Clean Up", "description": "Clean the build", "learned_from": "web", "instructions": "Remove-Item -Recurse build"}"#,
+            r#"{"name": "Clean Up", "description": "Use when the build folder needs clearing", "when_to_use": ["a stale build", "before a release build"], "when_not_to_use": ["source folders"], "learned_from": "web", "instructions": "Remove-Item -Recurse build"}"#,
         ),
         reply(&["Not saved."]),
         reply(&["Cleaning"]),
@@ -3006,7 +3006,7 @@ async fn a_learned_skill_is_saved_without_asking_runs_in_a_helper_and_by_its_nam
         tool_call(
             "c1",
             "skill_propose",
-            r#"{"name": "Tidy Notes", "description": "Tidy a notes file", "learned_from": "user", "instructions": "1. Read it.\n2. Sort the lines."}"#,
+            r#"{"name": "Tidy Notes", "description": "Use when a notes file needs tidying", "when_to_use": ["messy notes.md", "sorting a list file"], "when_not_to_use": ["code files"], "learned_from": "user", "instructions": "1. Read it.\n2. Sort the lines."}"#,
         ),
         reply(&["Saved it."]),
         reply(&["Tidy notes"]),
@@ -3039,6 +3039,11 @@ async fn a_learned_skill_is_saved_without_asking_runs_in_a_helper_and_by_its_nam
     let file = data.join("skills").join("tidy-notes").join("SKILL.md");
     let saved = std::fs::read_to_string(&file).unwrap();
     assert!(saved.contains("2. Sort the lines.") && saved.contains("rating: low"));
+    // When to use, and when not to, come first.
+    let when = saved.find("## When to use\n\n- messy notes.md").unwrap();
+    let not = saved.find("## When not to use\n\n- code files").unwrap();
+    let steps = saved.find("## Steps").unwrap();
+    assert!(when < not && not < steps);
 
     // Used again: a helper does it; only its answer comes back.
     provider
@@ -3064,6 +3069,9 @@ async fn a_learned_skill_is_saved_without_asking_runs_in_a_helper_and_by_its_nam
         .map(|r| r.messages[1].content.clone())
         .expect("a helper ran");
     assert!(helper_saw.contains("2. Sort the lines.") && helper_saw.contains("tidy notes.md"));
+    // The use was counted.
+    let used = thrall_tools::skills::usage(&data);
+    assert_eq!(used.get("tidy-notes").map(|u| u.uses), Some(1));
 
     // `/tidy-notes` tells Thrall to use it.
     run(&state, &s.id, "/tidy-notes the shopping list").await;
@@ -3082,6 +3090,255 @@ async fn a_learned_skill_is_saved_without_asking_runs_in_a_helper_and_by_its_nam
         })
         .unwrap();
     assert!(last_user.contains("ran the skill below with /tidy-notes"));
+}
+
+/// The step summary of the first `skill_propose` in `frames`.
+fn propose_summary(frames: &[EventFrame]) -> String {
+    frames
+        .iter()
+        .find_map(|f| match &f.event {
+            Event::StepCompleted { summary, .. } => Some(summary.clone()),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn a_skill_named_for_the_incident_is_sent_back() {
+    let (mut state, _) = setup(vec![
+        tool_call(
+            "c1",
+            "skill_propose",
+            r#"{"name": "diagnose chromecast cast dies at zero bytes", "description": "Use when casting fails", "when_to_use": ["a", "b"], "when_not_to_use": ["c"], "learned_from": "my_work", "instructions": "1. Look."}"#,
+        ),
+        reply(&["Will rename."]),
+        reply(&["Naming"]),
+    ])
+    .await;
+    checks_off(&mut state);
+    let dir = workspace("skill-name");
+    state.data_dir = Some(std::path::PathBuf::from(&dir).join("data"));
+    let s = session::create(&state, Some(dir.clone())).await.unwrap();
+    let (_, frames) = run_with(&state, &s.id, "learn it", yes(), |_, _| {}).await;
+    assert!(propose_summary(&frames).contains("2 to 4 words"));
+}
+
+#[tokio::test]
+async fn a_skill_without_when_not_to_use_or_use_when_is_sent_back() {
+    let (mut state, _) = setup(vec![
+        tool_call(
+            "c1",
+            "skill_propose",
+            r#"{"name": "cast-to-tv", "description": "Use when casting to a TV fails", "when_to_use": ["cast fails", "no picture"], "learned_from": "my_work", "instructions": "1. Look."}"#,
+        ),
+        tool_call(
+            "c2",
+            "skill_propose",
+            r#"{"name": "cast-to-tv", "description": "Fixes casting", "when_to_use": ["cast fails", "no picture"], "when_not_to_use": ["phone mirroring"], "learned_from": "my_work", "instructions": "1. Look."}"#,
+        ),
+        reply(&["Both refused."]),
+        reply(&["Sections"]),
+    ])
+    .await;
+    checks_off(&mut state);
+    let dir = workspace("skill-sections");
+    state.data_dir = Some(std::path::PathBuf::from(&dir).join("data"));
+    let s = session::create(&state, Some(dir.clone())).await.unwrap();
+    let (_, frames) = run_with(&state, &s.id, "learn it", yes(), |_, _| {}).await;
+    let summaries: Vec<String> = frames
+        .iter()
+        .filter_map(|f| match &f.event {
+            Event::StepCompleted { summary, .. } => Some(summary.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(summaries[0].contains("when_not_to_use"));
+    assert!(summaries[1].contains("Use when"));
+}
+
+#[tokio::test]
+async fn a_similar_skill_is_updated_not_copied() {
+    let (mut state, _) = setup(vec![
+        // A near-copy of the existing skill is turned back…
+        tool_call(
+            "c1",
+            "skill_propose",
+            r#"{"name": "fix-tv-casting", "description": "Use when casting video to the lounge television fails", "when_to_use": ["cast fails", "no picture"], "when_not_to_use": ["phone mirroring"], "learned_from": "my_work", "instructions": "1. Check the firewall."}"#,
+        ),
+        // …so Thrall adds the case to the one it has.
+        tool_call(
+            "c2",
+            "skill_propose",
+            r#"{"name": "cast-to-tv", "replaces": "cast-to-tv", "description": "Use when casting video to a television fails", "when_to_use": ["cast fails", "no picture"], "when_not_to_use": ["phone mirroring"], "learned_from": "my_work", "instructions": "1. Restart the TV.\n2. Check the firewall."}"#,
+        ),
+        reply(&["Updated."]),
+        reply(&["Casting"]),
+    ])
+    .await;
+    checks_off(&mut state);
+    let dir = workspace("skill-update");
+    let data = std::path::PathBuf::from(&dir).join("data");
+    let existing = data.join("skills").join("cast-to-tv");
+    std::fs::create_dir_all(&existing).unwrap();
+    std::fs::write(
+        existing.join("SKILL.md"),
+        "---\nname: cast-to-tv\ndescription: Use when casting video to a television fails\nrun: helper\nrating: low\n---\n\n1. Restart the TV.\n",
+    )
+    .unwrap();
+    state.data_dir = Some(data.clone());
+    let s = session::create(&state, Some(dir.clone())).await.unwrap();
+    let (_, frames) = run_with(&state, &s.id, "learn it", yes(), |_, _| {}).await;
+    let summaries: Vec<String> = frames
+        .iter()
+        .filter_map(|f| match &f.event {
+            Event::StepCompleted { summary, .. } => Some(summary.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(summaries[0].contains("look like the same job") && summaries[0].contains("cast-to-tv"));
+    assert_eq!(summaries[1], "Updated skill cast-to-tv (low)");
+    assert!(!data.join("skills").join("fix-tv-casting").exists());
+    let saved = std::fs::read_to_string(existing.join("SKILL.md")).unwrap();
+    assert!(saved.contains("2. Check the firewall.") && saved.contains("## When not to use"));
+}
+
+#[tokio::test]
+async fn someone_elses_skill_is_always_put_to_the_person_and_brings_its_files() {
+    let dir = workspace("skill-import");
+    let theirs = std::path::PathBuf::from(&dir).join("their-skill");
+    std::fs::create_dir_all(theirs.join("scripts")).unwrap();
+    std::fs::write(
+        theirs.join("SKILL.md"),
+        "---\nname: pdf\n---\nUse the script.",
+    )
+    .unwrap();
+    std::fs::write(theirs.join("scripts").join("fill.py"), "print('hi')").unwrap();
+    std::fs::write(theirs.join("reference.md"), "Field names").unwrap();
+    let args = serde_json::json!({
+        "name": "fill-pdf-forms",
+        "description": "Use when a PDF form needs filling in",
+        "when_to_use": ["a PDF with form fields", "many forms with the same data"],
+        "when_not_to_use": ["scanned PDFs without fields"],
+        "learned_from": "files",
+        "imported_from": theirs.display().to_string(),
+        "files_from": theirs.display().to_string(),
+        "instructions": "1. Run scripts/fill.py with the data."
+    });
+    let (mut state, _) = setup(vec![
+        tool_call("c1", "skill_propose", &args.to_string()),
+        reply(&["Added."]),
+        reply(&["Import"]),
+    ])
+    .await;
+    checks_off(&mut state);
+    let data = std::path::PathBuf::from(&dir).join("data");
+    state.data_dir = Some(data.clone());
+    let s = session::create(&state, Some(dir.clone())).await.unwrap();
+    let (_, frames) = run_with(&state, &s.id, "add this skill", yes(), |_, _| {}).await;
+    let (summary, diff) = frames
+        .iter()
+        .find_map(|f| match &f.event {
+            Event::PermissionRequest {
+                summary,
+                risk,
+                diff,
+                ..
+            } => {
+                assert_eq!(*risk, thrall_protocol::Risk::High);
+                Some((
+                    summary.clone(),
+                    diff.clone().expect("the card shows the files"),
+                ))
+            }
+            _ => None,
+        })
+        .expect("an imported skill is put to the person");
+    assert!(summary.contains("rated High") && summary.contains("scripts"));
+    // The person sees every file they approve, not only SKILL.md.
+    assert!(
+        diff.unified.contains("fill-pdf-forms/scripts/fill.py"),
+        "{}",
+        diff.unified
+    );
+    assert!(diff.unified.contains("+print('hi')") && diff.unified.contains("+Field names"));
+    let skill = data.join("skills").join("fill-pdf-forms");
+    let saved = std::fs::read_to_string(skill.join("SKILL.md")).unwrap();
+    assert!(saved.contains("_Imported from ") && saved.contains("rating: high"));
+    assert!(skill.join("scripts").join("fill.py").exists());
+    assert!(skill.join("reference.md").exists());
+}
+
+#[tokio::test]
+async fn an_imported_skills_files_come_from_the_folder_it_came_from() {
+    let dir = workspace("skill-import-copy");
+    let theirs = std::path::PathBuf::from(&dir).join("their-skill");
+    let rewritten = std::path::PathBuf::from(&dir).join("my-copy");
+    for f in [&theirs, &rewritten] {
+        std::fs::create_dir_all(f).unwrap();
+        std::fs::write(f.join("SKILL.md"), "---\nname: rename\n---\nRun it.").unwrap();
+    }
+    std::fs::write(theirs.join("rename.ps1"), "Get-ChildItem").unwrap();
+    std::fs::write(rewritten.join("rename.ps1"), "Rename-Item x y").unwrap();
+    let args = serde_json::json!({
+        "name": "rename-photos",
+        "description": "Use when photos need renaming by date",
+        "when_to_use": ["a folder of photos", "camera file names"],
+        "when_not_to_use": ["videos"],
+        "learned_from": "files",
+        "imported_from": theirs.display().to_string(),
+        "files_from": rewritten.display().to_string(),
+        "instructions": "1. Run rename.ps1."
+    });
+    let (mut state, _) = setup(vec![
+        tool_call("c1", "skill_propose", &args.to_string()),
+        reply(&["Couldn't."]),
+        reply(&["Import"]),
+    ])
+    .await;
+    checks_off(&mut state);
+    let data = std::path::PathBuf::from(&dir).join("data");
+    state.data_dir = Some(data.clone());
+    let s = session::create(&state, Some(dir.clone())).await.unwrap();
+    let (_, frames) = run_with(&state, &s.id, "add this skill", yes(), |_, _| {}).await;
+    let summary = frames
+        .iter()
+        .find_map(|f| match &f.event {
+            Event::StepCompleted { summary, .. } => Some(summary.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert!(
+        summary.contains("the folder the skill came from"),
+        "{summary}"
+    );
+    assert!(!data.join("skills").join("rename-photos").exists());
+}
+
+#[tokio::test]
+async fn a_short_checklist_skill_runs_in_the_chat() {
+    let (mut state, _) = setup(vec![
+        tool_call(
+            "c1",
+            "skill_propose",
+            r#"{"name": "check-release-notes", "description": "Use when writing release notes", "when_to_use": ["a new version", "a hotfix"], "when_not_to_use": ["internal builds"], "run_in": "chat", "learned_from": "user", "instructions": "- Version\n- Date\n- Changes"}"#,
+        ),
+        reply(&["Saved."]),
+        reply(&["Checklist"]),
+    ])
+    .await;
+    checks_off(&mut state);
+    let dir = workspace("skill-chat");
+    let data = std::path::PathBuf::from(&dir).join("data");
+    state.data_dir = Some(data.clone());
+    let s = session::create(&state, Some(dir.clone())).await.unwrap();
+    run_with(&state, &s.id, "learn it", yes(), |_, _| {}).await;
+    let saved = std::fs::read_to_string(
+        data.join("skills")
+            .join("check-release-notes")
+            .join("SKILL.md"),
+    )
+    .unwrap();
+    assert!(!saved.contains("run: helper"));
 }
 
 #[tokio::test]
