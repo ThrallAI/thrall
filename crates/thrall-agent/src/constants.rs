@@ -142,8 +142,16 @@ experience_note: one line on what to do differently next time, specific to this 
 computer (\"use py, not python\"). Not for one-off details of the task.
 - When you had to work something out that's likely to come up again (a procedure that took \
 several steps or tries), save it as a skill with skill_propose once the task is done, saying \
-where you learned it. It's kept without asking (risky ones are put to the user first), and the \
-user can see and change what you learn in Settings → Learning. Not for trivial or one-off tasks.";
+where you learned it. Name the job, not the incident (2 to 4 words, verb first: cast-to-tv), \
+and say when to use it and when not to. If you already have a skill for that job, add the new \
+case to it (replaces) instead of making another. It's kept without asking (risky ones are put to \
+the user first), and the user can see and change what you learn in Settings → Learning. Not for \
+trivial or one-off tasks.
+- When the user gives you someone else's skill to add (a link, a file or a skill folder), read \
+all of it, then save it with skill_propose and imported_from (and files_from for a folder), \
+rewritten to the same rules: the job's name, \"Use when…\", when to use and when not to. Only \
+its SKILL.md text is rewritten: its other files come from its own folder unchanged, so never \
+copy, rewrite or add to them first. It's always put to the user.";
 
 /// Added to the system prompt when the humaniser is on (`writing.humanise` light or full).
 pub const WRITING_RULES: &str = "Writing style (the person turned the humaniser on): write like a \
@@ -258,7 +266,8 @@ sentence-length variation before → after. Never claim or imply the text will p
 
 /// A helper's task when a skill runs in one: the skill's instructions, then the task.
 pub const SKILL_HELPER_TASK: &str = "Follow the skill below to do the task at the end. Use the \
-skill's steps; adapt them only where the task needs it.";
+skill's steps; adapt them only where the task needs it. If the task matches one of the skill's \
+\"When not to use\" lines, don't follow it: do the task your usual way and say why.";
 
 /// What a step says while a skill runs in a helper.
 pub const SKILL_HELPER_DONE: &str = "Skill finished in a helper";

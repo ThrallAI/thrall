@@ -234,15 +234,24 @@ fn skills(state: &AppState) -> Vec<SkillInfo> {
     let Some(data) = state.my_dir() else {
         return Vec::new();
     };
+    let usage = thrall_tools::skills::usage(&data);
+    let now = thrall_core::ids::now_ms();
     thrall_tools::skills::personal(&data)
         .into_iter()
-        .map(|s| SkillInfo {
-            enabled: !thrall_tools::skills::is_disabled(&s.name, &state.config.skills.disabled),
-            name: s.name,
-            description: s.description,
-            personal: s.personal,
-            helper: s.helper,
-            rating: s.rating.map(|r| r.as_str().to_owned()),
+        .map(|s| {
+            let used = usage.get(&s.name).copied();
+            let stale = thrall_tools::skills::stale(used, thrall_tools::skills::added(&s.dir), now);
+            SkillInfo {
+                enabled: !thrall_tools::skills::is_disabled(&s.name, &state.config.skills.disabled),
+                name: s.name,
+                description: s.description,
+                personal: s.personal,
+                helper: s.helper,
+                rating: s.rating.map(|r| r.as_str().to_owned()),
+                uses: used.map_or(0, |u| u.uses),
+                last_used: used.map(|u| u.last),
+                stale,
+            }
         })
         .collect()
 }
@@ -263,11 +272,15 @@ fn my_skill(state: &AppState, name: &str) -> Result<Skill, String> {
     Ok(skill)
 }
 
-/// Remove one of the person's own skills: its folder goes. Refused for anything that isn't a
-/// personal skill's folder.
+/// Remove one of the person's own skills: its folder goes, and its use count. Refused for
+/// anything that isn't a personal skill's folder.
 pub fn remove_skill(state: &AppState, name: &str) -> Result<(), String> {
     let skill = my_skill(state, name)?;
-    std::fs::remove_dir_all(&skill.dir).map_err(|e| format!("Couldn't remove {name}: {e}"))
+    std::fs::remove_dir_all(&skill.dir).map_err(|e| format!("Couldn't remove {name}: {e}"))?;
+    if let Some(data) = state.my_dir() {
+        skills::forget_usage(&data, &skill.name);
+    }
+    Ok(())
 }
 
 fn detail(state: &AppState, skill: Skill) -> SkillDetail {
@@ -312,13 +325,15 @@ pub fn edit_skill(
     name: &str,
     description: &str,
     instructions: &str,
+    helper: Option<bool>,
 ) -> Result<SkillDetail, String> {
     let skill = my_skill(state, name)?;
     check_skill_text(description, instructions)?;
     let rating = skill
         .rating
         .map(|_| skills::rate(SKILL_SOURCE_USER, instructions).0);
-    let text = skills::skill_file(&skill.name, description, skill.helper, rating, instructions);
+    let helper = helper.unwrap_or(skill.helper);
+    let text = skills::skill_file(&skill.name, description, helper, rating, instructions);
     std::fs::write(skill.dir.join(SKILL_FILE), text)
         .map_err(|e| format!("Couldn't save {}: {e}", skill.name))?;
     skill_detail(state, &skill.name)

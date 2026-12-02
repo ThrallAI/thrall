@@ -741,6 +741,9 @@ fn run_skill_in_helper<'a>(
         let Some(skill) = find_skill(ctx, name) else {
             return Ok(ToolOutput::error(format!("there's no skill called {name}")));
         };
+        if let (true, Some(data)) = (skill.personal, ctx.data_dir.as_deref()) {
+            thrall_tools::skills::record_use(data, &skill.name);
+        }
         let task = arg_str(args, "task").trim();
         let task = if task.is_empty() {
             "Do what the skill is for, as fits the working folder."

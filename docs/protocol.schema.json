@@ -4071,6 +4071,13 @@
               "description": "When to use it, one sentence.",
               "type": "string"
             },
+            "helper": {
+              "description": "Run it in a helper (`true`) or in the conversation (`false`); none: as it is.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
             "instructions": {
               "description": "The instructions (Markdown).",
               "type": "string"
@@ -5242,6 +5249,14 @@
           "description": "It runs in a helper.",
           "type": "boolean"
         },
+        "last_used": {
+          "description": "When it was last used (Unix ms).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
         "name": {
           "description": "Its name (`/name` runs it).",
           "type": "string"
@@ -5256,6 +5271,17 @@
             "string",
             "null"
           ]
+        },
+        "stale": {
+          "description": "Not used for a month (since it was made, if never): worth keeping, renaming or removing?",
+          "type": "boolean"
+        },
+        "uses": {
+          "description": "Times it's been used.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
         }
       },
       "required": [

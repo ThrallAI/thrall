@@ -432,6 +432,10 @@ export type RequestFrame = {
        */
       description: string;
       /**
+       * Run it in a helper (`true`) or in the conversation (`false`); none: as it is.
+       */
+      helper?: boolean | null;
+      /**
        * The instructions (Markdown).
        */
       instructions: string;
@@ -2697,6 +2701,10 @@ export interface SkillInfo {
    */
   helper: boolean;
   /**
+   * When it was last used (Unix ms).
+   */
+  last_used?: number | null;
+  /**
    * Its name (`/name` runs it).
    */
   name: string;
@@ -2709,6 +2717,14 @@ export interface SkillInfo {
    * written by hand).
    */
   rating?: string | null;
+  /**
+   * Not used for a month (since it was made, if never): worth keeping, renaming or removing?
+   */
+  stale?: boolean;
+  /**
+   * Times it's been used.
+   */
+  uses?: number;
 }
 /**
  * A program or model server found on this computer, for one of Thrall's jobs.

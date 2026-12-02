@@ -186,6 +186,16 @@ pub fn skills_list(skills: &[SkillInfo]) -> String {
         if let Some(r) = &s.rating {
             tags.push(format!("rated {r}"));
         }
+        if s.personal {
+            tags.push(match s.uses {
+                0 => "never used".to_owned(),
+                1 => "used once".to_owned(),
+                n => format!("used {n} times"),
+            });
+        }
+        if s.stale {
+            tags.push("unused for a month".to_owned());
+        }
         let tags = if tags.is_empty() {
             String::new()
         } else {
@@ -256,6 +266,7 @@ async fn skill(client: &Client, app: &mut App, args: &str) -> anyhow::Result<()>
                     name: safer.name,
                     description: safer.description,
                     instructions: safer.instructions,
+                    helper: None,
                 })
                 .await?;
             app.info(format!("Kept the safer version of {name}."));
@@ -440,9 +451,14 @@ mod tests {
             helper: true,
             enabled: false,
             rating: Some("medium".into()),
+            uses: 0,
+            last_used: None,
+            stale: true,
         }]);
         assert!(
-            md.contains("`/python-tool-setup` (off, runs in a helper, rated medium)"),
+            md.contains(
+                "`/python-tool-setup` (off, runs in a helper, rated medium, never used, unused for a month)"
+            ),
             "{md}"
         );
         assert!(skills_list(&[]).contains("None yet"));

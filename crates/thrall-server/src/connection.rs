@@ -1123,11 +1123,13 @@ impl Connection {
                     name,
                     description,
                     instructions,
+                    helper,
                 } => match thrall_agent::settings::edit_skill(
                     &self.me(),
                     &name,
                     &description,
                     &instructions,
+                    helper,
                 ) {
                     Ok(skill) => vec![reply(id, Reply::SkillShown { skill })],
                     Err(why) => vec![error(id, ErrorCode::Invalid, why)],

@@ -201,6 +201,9 @@ export function skillUses(n: number): string {
   if (n === 1) return "Used once";
   return `Used ${n} times`;
 }
+/** A skill not used for a month. */
+export const SKILL_STALE_LABEL = "Unused for a month";
+export const SKILL_STALE_HINT = "Keep it, rename it (Open → change its name and description so it's found), or remove it.";
 /** How often Thrall's replies that used helpers started several at once. */
 export function helpersSplit(sideBySide: number, alone: number): string {
   const total = sideBySide + alone;
