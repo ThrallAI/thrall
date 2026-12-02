@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use reqwest::header::{HeaderName, HeaderValue};
 use rmcp::ServiceExt;
+use rmcp::service::{ClientInitializeError, ClientLifecycleMode, ClientServiceExt};
 use rmcp::transport::streamable_http_client::{
     AuthRequiredError, InsufficientScopeError, StreamableHttpClientTransportConfig,
 };
@@ -17,7 +18,7 @@ use rmcp::transport::{
 use thrall_core::config::McpServerConfig;
 
 use crate::constants::{CLIENT_NAME, CONNECT_TIMEOUT, KEY_PREFIX, PROBE_TIMEOUT};
-use crate::{Client, McpError, secret_value};
+use crate::{Client, McpError, greeting, secret_value};
 
 /// The keychain name for `server`'s sign-in (`mcp-<server>`, made a valid key name).
 pub fn key_name(server: &str) -> String {
@@ -49,6 +50,7 @@ pub fn sign_out(server: &str) -> Result<bool, String> {
 }
 
 /// A server's sign-in, kept in the keychain (split over several entries: tokens are long).
+#[derive(Clone)]
 struct KeychainCredentials {
     key: String,
 }
@@ -120,12 +122,39 @@ pub(crate) async fn connect(server: &str, config: &McpServerConfig) -> Result<Cl
     connect_with(server, config, stored).await
 }
 
-/// Connect, signed in with `stored` when given.
-async fn connect_with<S: CredentialStore + 'static>(
+/// Connect, signed in with `stored` when given: the 2026-07-28 greeting first, then (for an older
+/// server it upset) the older `initialize` greeting only.
+async fn connect_with<S: CredentialStore + Clone + 'static>(
     server: &str,
     config: &McpServerConfig,
     stored: Option<S>,
 ) -> Result<Client, McpError> {
+    let failed = match greet(server, config, stored.clone(), Some(greeting())).await? {
+        Ok(client) => return Ok(client),
+        Err(e) if handshake_wants_sign_in(&e) => {
+            return Err(McpError::SignInNeeded(server.to_owned()));
+        }
+        Err(e) => e,
+    };
+    tracing::debug!("MCP server {server}: newer greeting failed ({failed}); trying the older one");
+    match greet(server, config, stored, None).await? {
+        Ok(client) => Ok(client),
+        Err(e) if handshake_wants_sign_in(&e) => Err(McpError::SignInNeeded(server.to_owned())),
+        Err(e) => Err(McpError::Start {
+            server: server.to_owned(),
+            detail: e.to_string(),
+        }),
+    }
+}
+
+/// One greeting: with `lifecycle`, or the older `initialize` greeting when `None`. The outer error
+/// is final (no answer in time, a sign-in that can't be used); the inner one is the server's.
+async fn greet<S: CredentialStore + 'static>(
+    server: &str,
+    config: &McpServerConfig,
+    stored: Option<S>,
+    lifecycle: Option<ClientLifecycleMode>,
+) -> Result<Result<Client, ClientInitializeError>, McpError> {
     let start_error = |detail: String| McpError::Start {
         server: server.to_owned(),
         detail,
@@ -146,24 +175,36 @@ async fn connect_with<S: CredentialStore + 'static>(
             AuthClient::new(http, manager),
             transport_config,
         );
-        tokio::time::timeout(CONNECT_TIMEOUT, ().serve(transport)).await
+        match lifecycle {
+            Some(l) => {
+                tokio::time::timeout(CONNECT_TIMEOUT, ().serve_with_lifecycle(transport, l)).await
+            }
+            None => tokio::time::timeout(CONNECT_TIMEOUT, ().serve(transport)).await,
+        }
     } else {
         let transport = StreamableHttpClientTransport::with_client(http, transport_config);
-        tokio::time::timeout(CONNECT_TIMEOUT, ().serve(transport)).await
-    };
-    match served {
-        Err(_) => Err(start_error(format!(
-            "no answer within {}s",
-            CONNECT_TIMEOUT.as_secs()
-        ))),
-        // The transport's error isn't linked as the source here, so look inside it.
-        Ok(Err(rmcp::service::ClientInitializeError::TransportError { error, .. }))
-            if wants_sign_in(&error) =>
-        {
-            Err(McpError::SignInNeeded(server.to_owned()))
+        match lifecycle {
+            Some(l) => {
+                tokio::time::timeout(CONNECT_TIMEOUT, ().serve_with_lifecycle(transport, l)).await
+            }
+            None => tokio::time::timeout(CONNECT_TIMEOUT, ().serve(transport)).await,
         }
-        Ok(Err(e)) => Err(start_error(e.to_string())),
-        Ok(Ok(client)) => Ok(client),
+    };
+    served.map_err(|_| start_error(format!("no answer within {}s", CONNECT_TIMEOUT.as_secs())))
+}
+
+/// Whether a greeting failed because the server wants a sign-in (or more permission).
+fn handshake_wants_sign_in(e: &ClientInitializeError) -> bool {
+    if e.is_authorization_required() {
+        return true;
+    }
+    match e {
+        // The transport's error isn't linked as the source here, so look inside it.
+        ClientInitializeError::TransportError { error, .. } => wants_sign_in(error),
+        ClientInitializeError::LegacyFallbackFailed { discover, fallback } => {
+            handshake_wants_sign_in(discover) || handshake_wants_sign_in(fallback)
+        }
+        _ => false,
     }
 }
 

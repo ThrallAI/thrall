@@ -14,8 +14,8 @@ pub mod remote;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use rmcp::model::CallToolRequestParams;
-use rmcp::service::RunningService;
+use rmcp::model::{CallToolRequestParams, ProtocolVersion};
+use rmcp::service::{ClientLifecycleMode, ClientServiceExt, RunningService};
 use rmcp::transport::TokioChildProcess;
 use rmcp::{RoleClient, ServiceExt};
 use serde_json::Value;
@@ -87,12 +87,44 @@ pub struct ToolInfo {
     pub schema: Value,
 }
 
+/// How Thrall greets a server: the 2026-07-28 standard's `server/discover` first, and the older
+/// `initialize` greeting for a server that says it doesn't know `discover`.
+pub(crate) fn greeting() -> ClientLifecycleMode {
+    ClientLifecycleMode::Auto {
+        preferred_versions: vec![ProtocolVersion::V_2026_07_28],
+        legacy_version: Some(ProtocolVersion::LATEST_WITH_INITIALIZE),
+    }
+}
+
 /// Start a server that's a program on this computer.
 async fn start_local(server: &str, config: &McpServerConfig) -> Result<Client, McpError> {
     let start_error = |detail: String| McpError::Start {
         server: server.to_owned(),
         detail,
     };
+    let no_answer = || start_error(format!("no answer within {}s", CONNECT_TIMEOUT.as_secs()));
+    let first = tokio::time::timeout(
+        CONNECT_TIMEOUT,
+        ().serve_with_lifecycle(local_transport(config).map_err(start_error)?, greeting()),
+    )
+    .await
+    .map_err(|_| no_answer())?;
+    match first {
+        Ok(client) => Ok(client),
+        // An older server the newer greeting upset (it may have closed): start it again and greet
+        // it the older way only.
+        Err(_) => tokio::time::timeout(
+            CONNECT_TIMEOUT,
+            ().serve(local_transport(config).map_err(start_error)?),
+        )
+        .await
+        .map_err(|_| no_answer())?
+        .map_err(|e| start_error(e.to_string())),
+    }
+}
+
+/// The program for a server on this computer, started.
+fn local_transport(config: &McpServerConfig) -> Result<TokioChildProcess, String> {
     // On Windows, bare launchers like npx and uvx are .cmd scripts: start those through cmd.
     // Full paths (which may contain spaces) start directly.
     let bare = !config.command.contains(['\\', '/', '.']);
@@ -106,16 +138,12 @@ async fn start_local(server: &str, config: &McpServerConfig) -> Result<Client, M
     // `"keychain:name"` values are keys from the keychain, fetched only now.
     let mut env = Vec::with_capacity(config.env.len());
     for (var, value) in &config.env {
-        env.push((var.clone(), secret_value(value).map_err(start_error)?));
+        env.push((var.clone(), secret_value(value)?));
     }
     command.args(&config.args).envs(env);
     // No console window: it would pop up for every server, and closing it kills the server.
     thrall_core::process::no_window(command.as_std_mut());
-    let transport = TokioChildProcess::new(command).map_err(|e| start_error(e.to_string()))?;
-    tokio::time::timeout(CONNECT_TIMEOUT, ().serve(transport))
-        .await
-        .map_err(|_| start_error(format!("no answer within {}s", CONNECT_TIMEOUT.as_secs())))?
-        .map_err(|e| start_error(e.to_string()))
+    TokioChildProcess::new(command).map_err(|e| e.to_string())
 }
 
 /// The configured servers, started on demand and kept running. A shared view (for the household's
@@ -553,6 +581,15 @@ mod tests {
         /// Serve it on a free local port; with `key`, only requests carrying `X-Api-Key: key` are
         /// let in (others get 401). Returns its address.
         pub async fn serve(key: Option<&'static str>) -> String {
+            serve_refusing(key, None).await
+        }
+
+        /// Like [`serve`], but a request calling the method `refuse` gets a plain 400, as a server
+        /// that only knows one of the two greetings might answer.
+        pub async fn serve_refusing(
+            key: Option<&'static str>,
+            refuse: Option<&'static str>,
+        ) -> String {
             let router = axum::Router::new()
                 .nest_service("/mcp", service())
                 .layer(axum::middleware::from_fn(
@@ -568,6 +605,24 @@ mod tests {
                                 .body(axum::body::Body::empty())
                                 .unwrap_or_default();
                         }
+                        let Some(method) = refuse else {
+                            return next.run(request).await;
+                        };
+                        let (parts, body) = request.into_parts();
+                        let bytes = axum::body::to_bytes(body, usize::MAX)
+                            .await
+                            .unwrap_or_default();
+                        let called = serde_json::from_slice::<serde_json::Value>(&bytes)
+                            .ok()
+                            .and_then(|v| v["method"].as_str().map(str::to_owned));
+                        if called.as_deref() == Some(method) {
+                            return axum::response::Response::builder()
+                                .status(400)
+                                .body(axum::body::Body::from("unknown method"))
+                                .unwrap_or_default();
+                        }
+                        let request =
+                            axum::extract::Request::from_parts(parts, axum::body::Body::from(bytes));
                         next.run(request).await
                     },
                 ));
@@ -609,6 +664,28 @@ mod tests {
             .await
             .unwrap();
         assert_eq!((text.as_str(), failed), ("hello from the web", false));
+    }
+
+    #[tokio::test]
+    async fn servers_on_either_mcp_greeting_connect() {
+        // A 2026-07-28 server with no `initialize`, and an older one that turns `server/discover`
+        // away outright (a plain HTTP error, not an MCP "unknown method").
+        for (name, refuse) in [
+            ("thrall-test-new-only", "initialize"),
+            ("thrall-test-old-only", "server/discover"),
+        ] {
+            let url = web::serve_refusing(None, Some(refuse)).await;
+            let hub = web_hub(name, url, &[]);
+            let (text, failed) = hub
+                .call(name, "hello", serde_json::Map::new())
+                .await
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(
+                (text.as_str(), failed),
+                ("hello from the web", false),
+                "{name}"
+            );
+        }
     }
 
     #[tokio::test]
