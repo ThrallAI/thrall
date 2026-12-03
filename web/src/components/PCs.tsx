@@ -42,13 +42,15 @@ export function PcAsking({
     if (!whose && owner) setWhose(owner);
   }, [owner, whose]);
   const name = (person: string) => people.find((p) => p.person === person)?.name ?? "theirs";
+  // The owner is "You" in the list: their PC is "Your PC", not "You's PC".
+  const whosePc = (person: string) => (person === owner ? "your PC" : `${name(person)}'s PC`);
 
   const accept = () =>
     engine
       ?.request<"pc.requests">({ type: "pc.accept", request: request.request, person: whose || owner })
       .then((r) => {
         onDone(r);
-        onStatus({ text: `${request.name} joined as ${name(whose || owner)}'s PC.` });
+        onStatus({ text: `${request.name} joined as ${whosePc(whose || owner)}.` });
       })
       .catch((e: unknown) => onStatus({ text: message(e), warn: true }));
   const decline = (block: boolean) =>
@@ -74,7 +76,7 @@ export function PcAsking({
           <select className="th-input" aria-label="Whose PC it is" value={whose || owner} onChange={(e) => setWhose(e.target.value)}>
             {people.map((p) => (
               <option key={p.person} value={p.person}>
-                {p.name}'s PC
+                {p.person === owner ? "Your PC" : `${p.name}'s PC`}
               </option>
             ))}
           </select>
@@ -215,7 +217,7 @@ export function PCs({
                 <select className="th-input" aria-label={`Whose ${p.name} is`} value={p.person || owner} onChange={(e) => void assign(p.phone, e.target.value)}>
                   {people.map((who) => (
                     <option key={who.person} value={who.person}>
-                      {who.name}'s
+                      {who.person === owner ? "Yours" : `${who.name}'s`}
                     </option>
                   ))}
                 </select>

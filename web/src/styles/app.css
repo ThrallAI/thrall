@@ -1951,6 +1951,8 @@ button.th-file-chip:focus-visible {
 .th-set-value {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-2);
   flex: none;
   max-width: 55%;

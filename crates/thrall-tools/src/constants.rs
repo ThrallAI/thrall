@@ -64,6 +64,12 @@ pub const LINE_MAX_CHARS: usize = 2000;
 pub const EDIT_MAX_CHANGES: usize = 50;
 /// Most changed lines (with a little context) `edit_file` shows back to the model.
 pub const EDIT_SHOWN_MAX_LINES: usize = 80;
+/// `edit_file`'s answer to a call that came with a path but no text to change, so the model sends
+/// the text instead of repeating the same empty call or rewriting the whole file.
+pub const EDIT_NO_CHANGE_TEXT: &str = "This edit_file call had no text to change: only the path \
+     arrived. Nothing was changed. Call edit_file again with the change in edits, like \
+     {\"path\": \"notes.md\", \"edits\": [{\"old_string\": \"exact text from the file\", \
+     \"new_string\": \"what it becomes\"}]}. Don't rewrite the whole file for this.";
 
 /// Most entries `list_dir` shows.
 pub const LIST_MAX_ENTRIES: usize = 500;
@@ -829,6 +835,16 @@ pub const LAYOUT_TITLE_OVER_HEADING: f64 = 1.2;
 /// make_pdf layouts: markdown laid out as a document, one picture per page, or a page Thrall
 /// designs itself.
 pub const PDF_LAYOUTS: &[&str] = &["document", "pictures", "custom"];
+/// make_pdf called with nothing to put in it (some models send only the path, again and again:
+/// the example shows the call that works).
+pub const PDF_NO_CONTENT: &str = "nothing to put in the PDF: give content, the document as \
+     markdown, like {\"path\": \"list.pdf\", \"content\": \"# Shopping list\\n- milk\\n- bread\"}, \
+     or source, a .md file to lay out (content \"\")";
+/// edit_word called with neither a new document nor changes. The example shows both calls.
+pub const WORD_NO_CHANGES: &str = "give either content, a new document as markdown, like \
+     {\"path\": \"notes.docx\", \"content\": \"# Notes\\nFirst line\"}, or replacements, changes to \
+     an existing one, like {\"path\": \"notes.docx\", \"content\": \"\", \"replacements\": \
+     [{\"find\": \"old text\", \"replace\": \"new text\"}]}";
 /// The pictures layout's margin when none is given, in millimetres.
 pub const PICTURES_MARGIN_MM: f64 = 10.0;
 /// The custom layout's margin when none is given (its own CSS sets the page), in millimetres.
