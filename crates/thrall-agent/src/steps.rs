@@ -130,6 +130,12 @@ pub(crate) async fn run_step(
         browser: state.browsers.clone(),
         disabled_skills: state.config.skills.disabled.clone(),
         pc: state.companions.pc_of(emitter.session_id),
+        asker: thrall_tools::Asker {
+            owner: state.user_id == state.owner_id,
+            child: state.companions.rules(&state.user_id).child.is_some(),
+        },
+        // The engine's own data folder: the household's shared things live there.
+        shared_dir: state.data_dir.clone(),
     };
 
     // A session working on a companion PC checks and runs its PC tools there.

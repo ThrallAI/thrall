@@ -1113,6 +1113,30 @@ impl Connection {
                         thrall_agent::settings::shown(&self.me(), hub.settings_pending()).await,
                     )]
                 }
+                Request::NotebookList { book } => {
+                    match thrall_agent::notebook::list(&self.me(), &book) {
+                        Ok(answer) => vec![reply(id, answer)],
+                        Err(why) => vec![error(id, ErrorCode::Invalid, why)],
+                    }
+                }
+                Request::NotebookGet { book, page } => {
+                    match thrall_agent::notebook::get(&self.me(), &book, &page) {
+                        Ok(answer) => vec![reply(id, answer)],
+                        Err(why) => vec![error(id, ErrorCode::Invalid, why)],
+                    }
+                }
+                Request::NotebookSave { book, page, text } => {
+                    match thrall_agent::notebook::save(&self.me(), &book, &page, &text) {
+                        Ok(answer) => vec![reply(id, answer)],
+                        Err(why) => vec![error(id, ErrorCode::Invalid, why)],
+                    }
+                }
+                Request::NotebookRemove { book, page } => {
+                    match thrall_agent::notebook::remove(&self.me(), &book, &page) {
+                        Ok(answer) => vec![reply(id, answer)],
+                        Err(why) => vec![error(id, ErrorCode::Invalid, why)],
+                    }
+                }
                 Request::SkillGet { name } => {
                     match thrall_agent::settings::skill_detail(&self.me(), &name) {
                         Ok(skill) => vec![reply(id, Reply::SkillShown { skill })],

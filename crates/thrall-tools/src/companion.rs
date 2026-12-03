@@ -304,6 +304,8 @@ impl Runner {
             browser: self.base.browser.clone(),
             disabled_skills: Vec::new(),
             pc: None,
+            asker: Default::default(),
+            shared_dir: None,
         }
     }
 

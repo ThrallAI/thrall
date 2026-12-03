@@ -14,8 +14,7 @@ use crate::constants::{
     SKILL_WHEN_MAX, SKILL_WHEN_MIN,
 };
 use crate::constants::{
-    SKILL_IMPORT_MAX_BYTES, SKILL_IMPORT_MAX_FILES, SKILL_IMPORT_SCRIPT_EXTS,
-    SKILL_IMPORT_SHOW_MAX_BYTES, SKILL_IMPORTED_NOTE, SKILL_SOURCE_FILES,
+    SKILL_IMPORT_SCRIPT_EXTS, SKILL_IMPORT_SHOW_MAX_BYTES, SKILL_IMPORTED_NOTE, SKILL_SOURCE_FILES,
 };
 use crate::tool::{Tool, ToolContext, ToolOutput, arg_str};
 
@@ -403,7 +402,6 @@ fn import_files(folder: &std::path::Path) -> Result<(Vec<ExtraFile>, Vec<String>
     }
     let mut out = Vec::new();
     let mut scripts = Vec::new();
-    let mut total = 0u64;
     let mut todo = vec![folder.to_path_buf()];
     while let Some(dir) = todo.pop() {
         let entries =
@@ -425,14 +423,6 @@ fn import_files(folder: &std::path::Path) -> Result<(Vec<ExtraFile>, Vec<String>
             };
             if inside == std::path::Path::new(SKILL_FILE) {
                 continue;
-            }
-            total += meta.len();
-            if out.len() >= SKILL_IMPORT_MAX_FILES || total > SKILL_IMPORT_MAX_BYTES {
-                return Err(format!(
-                    "that skill folder is too big to bring in (at most {SKILL_IMPORT_MAX_FILES} \
-                     files, {} MB)",
-                    SKILL_IMPORT_MAX_BYTES / 1024 / 1024
-                ));
             }
             let ext = path
                 .extension()
@@ -722,7 +712,7 @@ impl Tool for ProposeSkill {
                 },
                 "imported_from": {
                     "type": "string",
-                    "description": "Adding someone else's skill the user gave you: where it came from (the link, or the file or folder path). Read all of it first, then write it to these rules (name, Use when, when / when not). Always put to the user"
+                    "description": "Rarely needed: to add someone else's skill as it is, use import_skill instead. Only when the user asks you to rewrite someone else's skill into your own: where it came from (the link, or the file or folder path). Always put to the user"
                 },
                 "files_from": {
                     "type": "string",

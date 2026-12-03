@@ -306,6 +306,8 @@ async fn the_make_pdf_tool_lays_out_a_markdown_file() {
         browser: Default::default(),
         disabled_skills: Vec::new(),
         pc: None,
+        asker: Default::default(),
+        shared_dir: None,
     };
     let args = serde_json::json!({"path": "docs/notes.pdf", "source": "notes.md"});
     assert_eq!(MakePdf.precheck(&ctx, &args), None);

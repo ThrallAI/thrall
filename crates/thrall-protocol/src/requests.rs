@@ -398,6 +398,41 @@ pub enum Request {
         /// The skill's name.
         name: String,
     },
+    /// The pages in a notebook: the person's own (`mine`) or the household's (`household`).
+    /// Answered by `notebook.listed`.
+    #[serde(rename = "notebook.list")]
+    NotebookList {
+        /// `mine` or `household`.
+        book: String,
+    },
+    /// One page in full. Answered by `notebook.page`, or `error {invalid}` when there's no such
+    /// page.
+    #[serde(rename = "notebook.get")]
+    NotebookGet {
+        /// `mine` or `household`.
+        book: String,
+        /// The page's name.
+        page: String,
+    },
+    /// Save a page as the person wrote it (a new page, or a change). A child can't change the
+    /// household notebook. Answered by `notebook.page`, or `error {invalid}` with the reason.
+    #[serde(rename = "notebook.save")]
+    NotebookSave {
+        /// `mine` or `household`.
+        book: String,
+        /// The page's name.
+        page: String,
+        /// The whole page, Markdown.
+        text: String,
+    },
+    /// Remove a page. Answered by `notebook.listed`, or `error {invalid}` with the reason.
+    #[serde(rename = "notebook.remove")]
+    NotebookRemove {
+        /// `mine` or `household`.
+        book: String,
+        /// The page's name.
+        page: String,
+    },
     /// Change one of the person's own skills. A skill Thrall learned is rated again from what it
     /// now says (the person wrote it, so only what it does can raise the rating). Answered by
     /// `skill.shown`, or `error {invalid}` with the reason.
@@ -806,6 +841,10 @@ impl Request {
             Self::MemoryForget { .. } => "memory.forget",
             Self::SkillRemove { .. } => "skill.remove",
             Self::SkillGet { .. } => "skill.get",
+            Self::NotebookList { .. } => "notebook.list",
+            Self::NotebookGet { .. } => "notebook.get",
+            Self::NotebookSave { .. } => "notebook.save",
+            Self::NotebookRemove { .. } => "notebook.remove",
             Self::SkillEdit { .. } => "skill.edit",
             Self::SkillMakeSafe { .. } => "skill.make_safe",
             Self::SettingsGet {} => "settings.get",
@@ -1077,6 +1116,30 @@ pub enum Reply {
     SkillShown {
         /// The skill as saved.
         skill: SkillDetail,
+    },
+    /// Answer to `notebook.list` and `notebook.remove`.
+    #[serde(rename = "notebook.listed")]
+    NotebookListed {
+        /// `mine` or `household`.
+        book: String,
+        /// Its pages, by name.
+        pages: Vec<NotebookPageInfo>,
+        /// The person may change it (a child can't change the household's).
+        can_change: bool,
+    },
+    /// Answer to `notebook.get` and `notebook.save`: one page in full.
+    #[serde(rename = "notebook.page")]
+    NotebookPage {
+        /// `mine` or `household`.
+        book: String,
+        /// The page's name.
+        name: String,
+        /// The page, Markdown.
+        text: String,
+        /// When it last changed, Unix ms.
+        updated: i64,
+        /// The person may change it.
+        can_change: bool,
     },
     /// Answer to `skill.make_safe`: a safer version, not saved.
     #[serde(rename = "skill.safer")]
@@ -1584,6 +1647,17 @@ pub struct SkillInfo {
     /// Not used for a month (since it was made, if never): worth keeping, renaming or removing?
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stale: bool,
+}
+
+/// A page in a notebook list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct NotebookPageInfo {
+    /// The page's name.
+    pub name: String,
+    /// When it last changed, Unix ms.
+    pub updated: i64,
+    /// Its first line of text.
+    pub summary: String,
 }
 
 /// One of the person's own skills in full.

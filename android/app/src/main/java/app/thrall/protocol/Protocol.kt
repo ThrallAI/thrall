@@ -674,6 +674,8 @@ object ProtocolTypes {
         "update.install",
         // Unleashed is switched in the computer's Settings → Safety for now (/chain works anywhere).
         "safety.set",
+        // The notebook is read and changed in the computer's Settings → Notebook for now.
+        "notebook.list", "notebook.get", "notebook.save", "notebook.remove",
     )
     val repliesUsed = setOf(
         "welcome", "pong", "ack", "error", "session.opened", "session.listed", "home.shown", "folder.listed",
@@ -681,7 +683,7 @@ object ProtocolTypes {
         "folder.created", "app.latest", "group.listed", "heartbeat.shown", "checkpoint.shown", "turn.rewound",
         "memory.listed", "settings.shown", "people.listed", "personality.shown",
     )
-    val repliesLater = setOf("experience.listed", "skill.shown", "skill.safer", "audio.transcribed", "phone.listed", "phone.pairing", "signin.code", "device.listed", "startup.shown", "provider.tested", "local.found", "folders.shown", "pc.requests", "people.chats", "people.chat", "safety.shown")
+    val repliesLater = setOf("experience.listed", "skill.shown", "skill.safer", "audio.transcribed", "phone.listed", "phone.pairing", "signin.code", "device.listed", "startup.shown", "provider.tested", "local.found", "folders.shown", "pc.requests", "people.chats", "people.chat", "safety.shown", "notebook.listed", "notebook.page")
     val eventsUsed = setOf(
         "turn.started", "turn.completed", "turn.retracted", "message.started", "message.delta",
         "reasoning.delta", "message.completed", "step.started", "step.output", "step.completed",

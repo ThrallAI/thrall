@@ -176,6 +176,7 @@ export const SETTINGS_SECTIONS = [
   { id: "providers", label: "Providers" },
   { id: "safety", label: "Permissions & safety" },
   { id: "memory", label: "Learning" },
+  { id: "notebook", label: "Notebook" },
   { id: "writing", label: "Writing" },
   { id: "tools", label: "Tools & integrations" },
   { id: "people", label: "People" },
@@ -184,6 +185,16 @@ export const SETTINGS_SECTIONS = [
   { id: "keys", label: "Keys" },
   { id: "advanced", label: "Advanced" },
 ] as const;
+
+/** The two notebooks: the person's own, and the household's shared one. */
+export const NOTEBOOK_BOOKS = [
+  { id: "mine", label: "Mine" },
+  { id: "household", label: "Household" },
+] as const;
+
+/** Shown on an empty notebook. */
+export const NOTEBOOK_BUILD_HINT =
+  'Thrall adds pages as it learns. To start from what it already knows, say “Build my notebook from what you remember” in a chat.';
 
 /** One settings section's id. */
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]["id"];

@@ -130,8 +130,6 @@ pub const PROJECT_DIR: &str = ".thrall";
 pub const SKILLS_DIR: &str = "skills";
 /// The file that makes a folder a skill.
 pub const SKILL_FILE: &str = "SKILL.md";
-/// Most characters of a skill's instructions loaded at once.
-pub const SKILL_MAX_CHARS: usize = 40_000;
 /// Front matter `run:` value that makes a skill run in a helper.
 pub const SKILL_RUN_HELPER: &str = "helper";
 /// Longest skill folder name.
@@ -170,9 +168,19 @@ pub const SKILL_SIMILAR_IGNORE: &[&str] = &[
     "their", "have", "want", "wants", "about", "after", "before", "need", "needs", "using", "then",
     "them", "there", "where", "which", "while", "file", "files",
 ];
-/// Importing someone else's skill folder: at most this many extra files, this many bytes in all.
-pub const SKILL_IMPORT_MAX_FILES: usize = 50;
-pub const SKILL_IMPORT_MAX_BYTES: u64 = 5 * 1024 * 1024;
+/// The tool that adds someone else's skills exactly as written.
+pub const IMPORT_SKILL: &str = "import_skill";
+/// In the data folder: where skills from a link are downloaded before they're put to the person.
+pub const SKILL_DOWNLOADS_DIR: &str = "skill-downloads";
+/// There's no limit on what a skill brings; at this size the card says how big it is.
+pub const SKILL_IMPORT_BIG_BYTES: u64 = 200 * 1024 * 1024;
+/// Folders never searched for skills or brought with one (tooling, not the skill).
+pub const SKILL_IMPORT_SKIP_DIRS: &[&str] = &[".git", "node_modules", "__pycache__", ".venv"];
+/// How deep a pack is searched for skill folders.
+pub const SKILL_PACK_MAX_DEPTH: usize = 6;
+/// A GitHub repository as a zip: owner, repository and branch, tag or commit (`HEAD` for the
+/// default branch) are filled in.
+pub const GITHUB_ZIP_URL: &str = "https://github.com/{owner}/{repo}/archive/{ref}.zip";
 /// Extra files that make an imported skill High: scripts and programs it could run.
 pub const SKILL_IMPORT_SCRIPT_EXTS: &[&str] = &[
     "py", "ps1", "psm1", "bat", "cmd", "sh", "bash", "js", "mjs", "cjs", "ts", "exe", "dll", "vbs",
@@ -185,6 +193,32 @@ pub const SKILL_IMPORT_SHOW_MAX_BYTES: u64 = 64 * 1024;
 
 /// The first line of an imported skill's instructions, then where it came from.
 pub const SKILL_IMPORTED_NOTE: &str = "Imported from";
+
+/// The notebook's tools.
+pub const NOTEBOOK_LIST: &str = "notebook_list";
+pub const NOTEBOOK_READ: &str = "notebook_read";
+pub const NOTEBOOK_WRITE: &str = "notebook_write";
+/// In a person's own folder: their notebook (one Markdown file per page).
+pub const NOTEBOOK_DIR: &str = "notebook";
+/// In the engine's data folder: the notebook everyone in the household shares. Not `notebook`:
+/// the owner's own folder is the data folder itself.
+pub const HOUSEHOLD_NOTEBOOK_DIR: &str = "household-notebook";
+/// The two notebooks, as the tools and requests name them.
+pub const NOTEBOOK_MINE: &str = "mine";
+pub const NOTEBOOK_HOUSEHOLD: &str = "household";
+/// A page file's extension.
+pub const NOTEBOOK_EXT: &str = "md";
+/// Longest page name.
+pub const NOTEBOOK_NAME_MAX_CHARS: usize = 80;
+/// Characters a page name can't have (it's a file name on every system).
+pub const NOTEBOOK_NAME_BAD_CHARS: &[char] = &['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
+/// A page's first line in a list is cut to this many characters.
+pub const NOTEBOOK_SUMMARY_CHARS: usize = 140;
+/// The most pages a search lists.
+pub const NOTEBOOK_SEARCH_LIMIT: usize = 20;
+/// A child trying to change the household notebook.
+pub const NOTEBOOK_CHILD_REFUSAL: &str = "the household notebook can only be changed by a grown-up: \
+     tell them what you'd like added and ask them to add it";
 
 /// In the data folder: how often each of the person's skills was used, and when last.
 pub const SKILL_USAGE_FILE: &str = "skill-usage.json";
@@ -244,6 +278,8 @@ const LOOKING_TOOLS: &[&str] = &[
     "view_image",
     "video_transcript",
     "memory_search",
+    "notebook_list",
+    "notebook_read",
     "session_read",
     "sessions_list",
     "system_info",

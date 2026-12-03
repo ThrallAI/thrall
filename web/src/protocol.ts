@@ -428,6 +428,50 @@ export type RequestFrame = {
     }
   | {
       /**
+       * `mine` or `household`.
+       */
+      book: string;
+      type: "notebook.list";
+    }
+  | {
+      /**
+       * `mine` or `household`.
+       */
+      book: string;
+      /**
+       * The page's name.
+       */
+      page: string;
+      type: "notebook.get";
+    }
+  | {
+      /**
+       * `mine` or `household`.
+       */
+      book: string;
+      /**
+       * The page's name.
+       */
+      page: string;
+      /**
+       * The whole page, Markdown.
+       */
+      text: string;
+      type: "notebook.save";
+    }
+  | {
+      /**
+       * `mine` or `household`.
+       */
+      book: string;
+      /**
+       * The page's name.
+       */
+      page: string;
+      type: "notebook.remove";
+    }
+  | {
+      /**
        * When to use it, one sentence.
        */
       description: string;
@@ -1016,6 +1060,44 @@ export type ReplyFrame = {
   | {
       skill: SkillDetail;
       type: "skill.shown";
+    }
+  | {
+      /**
+       * `mine` or `household`.
+       */
+      book: string;
+      /**
+       * The person may change it (a child can't change the household's).
+       */
+      can_change: boolean;
+      /**
+       * Its pages, by name.
+       */
+      pages: NotebookPageInfo[];
+      type: "notebook.listed";
+    }
+  | {
+      /**
+       * `mine` or `household`.
+       */
+      book: string;
+      /**
+       * The person may change it.
+       */
+      can_change: boolean;
+      /**
+       * The page's name.
+       */
+      name: string;
+      /**
+       * The page, Markdown.
+       */
+      text: string;
+      type: "notebook.page";
+      /**
+       * When it last changed, Unix ms.
+       */
+      updated: number;
     }
   | {
       /**
@@ -2608,6 +2690,23 @@ export interface SkillDetail {
    * Safety rating of a skill Thrall learned (none for ones written by hand).
    */
   rating?: string | null;
+}
+/**
+ * A page in a notebook list.
+ */
+export interface NotebookPageInfo {
+  /**
+   * The page's name.
+   */
+  name: string;
+  /**
+   * Its first line of text.
+   */
+  summary: string;
+  /**
+   * When it last changed, Unix ms.
+   */
+  updated: number;
 }
 /**
  * A fact Thrall remembers.
