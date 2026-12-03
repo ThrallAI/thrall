@@ -40,14 +40,15 @@ use crate::constants::{
     EMPTY_REPLY_NOTICE, EMPTY_REPLY_NUDGE, EPISODE_SOURCE_MAX_CHARS, FINISH_LENGTH, HAND_OFF,
     HOME_NOTE, LOW_BALANCE_NOTICE, LOW_CREDIT_NOTICE, LOW_CREDIT_USD, MID_TASK_NOTE,
     PICTURE_FAILED_MARK, PICTURE_MAX_BYTES, PICTURES_PER_REQUEST, PLAN_QUESTION_MAX_CHARS,
+    REPEAT_FAILURE_ERROR_MAX_CHARS, REPEAT_FAILURE_LIMIT, REPEAT_FAILURE_NOTICE,
     SCANNED_PDF_MAX_BYTES, SESSION_TITLE_MAX_CHARS, SHELL_TOOL, SKIPPED_INTERRUPTED,
     SPLIT_EDIT_REMINDER, SPLIT_EDIT_WINDOW_STEPS, STEP_TAG, STEP_TAG_CHANGED,
     STEP_TAG_CHANGED_NO_LIMIT, STEP_TAG_EVERY, STEP_TAG_FIRST, STEP_TAG_FIRST_NO_LIMIT,
     STEP_TAG_NO_LIMIT, STEPS_STOPPED_NOTICE, STEPS_WARNING_NUDGE, STEPS_WARNING_PERCENT,
     SUMMARY_PREFIX, SUMMARY_PREFIX_OLD, SYSTEM_PROMPT, TITLE_MAX_TOKENS, TITLE_MAX_WORDS,
-    TITLE_PROMPT, TITLE_SOURCE_MAX_CHARS, TRANSCRIBE_MAX_TOKENS, TRANSCRIBE_PROMPT,
-    TRANSCRIPT_MAX_CHARS, UNTRACKED_START_REMINDER, VISION_MAX_TOKENS, VISION_MODEL_HINT,
-    VISION_PROMPT, VISION_TOOL, role, turn_status,
+    TITLE_PROMPT, TITLE_SOURCE_MAX_CHARS, TOOL_ERROR_PREFIX, TRANSCRIBE_MAX_TOKENS,
+    TRANSCRIBE_PROMPT, TRANSCRIPT_MAX_CHARS, UNTRACKED_START_REMINDER, VISION_MAX_TOKENS,
+    VISION_MODEL_HINT, VISION_PROMPT, VISION_TOOL, role, turn_status,
 };
 use crate::error::AgentError;
 use crate::hooks;
@@ -810,6 +811,9 @@ async fn run_turn(
     let mut warned_steps = false;
     // What tool results have been told this turn: edited files and the last step count shown.
     let mut notes = ResultNotes::default();
+    // The same call failing the same way again and again stops the turn (see RepeatFailures).
+    let mut repeats = RepeatFailures::default();
+    let mut stuck: Option<String> = None;
 
     loop {
         if cancel.is_cancelled() {
@@ -1116,11 +1120,15 @@ async fn run_turn(
                     .collect()
                     .await;
                 for (c, content) in group.iter().zip(results) {
+                    let content = content?;
+                    if let Some(notice) = repeats.record(c, &content) {
+                        stuck = Some(notice);
+                    }
                     emitter
                         .save_message(
                             role::TOOL,
                             StoredContent {
-                                text: annotate(content?, c, step, max_steps, &mut notes),
+                                text: annotate(content, c, step, max_steps, &mut notes),
                                 tool_calls: Vec::new(),
                                 tool_call_id: Some(c.id.clone()),
                                 files: Vec::new(),
@@ -1163,6 +1171,9 @@ async fn run_turn(
                     .await?
                 }
             };
+            if let Some(notice) = repeats.record(call, &content) {
+                stuck = Some(notice);
+            }
             emitter
                 .save_message(
                     role::TOOL,
@@ -1175,6 +1186,16 @@ async fn run_turn(
                     None,
                 )
                 .await?;
+        }
+        // Every call of this reply has its result; now stop if one kept failing the same way.
+        if let Some(text) = stuck.take() {
+            emitter
+                .emit(Event::Notice {
+                    level: NoticeLevel::Warning,
+                    text,
+                })
+                .await?;
+            break;
         }
     }
 
@@ -1892,9 +1913,91 @@ fn error_code(error: &LlmError) -> ErrorCode {
     }
 }
 
+/// The last failed tool call (tool, arguments, error) and how many times in a row it has failed
+/// the same way. Any success or any different call starts the count again, so a retry that
+/// changes something is never stopped.
+#[derive(Default)]
+struct RepeatFailures {
+    last: Option<(String, String, String)>,
+    times: usize,
+}
+
+impl RepeatFailures {
+    /// Counts one tool result. Returns the stop notice once the same call has failed the same way
+    /// `REPEAT_FAILURE_LIMIT` times in a row.
+    fn record(&mut self, call: &ToolCall, result: &str) -> Option<String> {
+        if !result.starts_with(TOOL_ERROR_PREFIX) {
+            *self = Self::default();
+            return None;
+        }
+        let key = (
+            call.name.clone(),
+            call.arguments.trim().to_owned(),
+            result.to_owned(),
+        );
+        if self.last.as_ref() == Some(&key) {
+            self.times += 1;
+        } else {
+            self.last = Some(key);
+            self.times = 1;
+        }
+        (self.times >= REPEAT_FAILURE_LIMIT).then(|| {
+            let error: String = result[TOOL_ERROR_PREFIX.len()..]
+                .trim()
+                .chars()
+                .take(REPEAT_FAILURE_ERROR_MAX_CHARS)
+                .collect();
+            REPEAT_FAILURE_NOTICE
+                .replace("{tool}", &call.name)
+                .replace("{times}", &self.times.to_string())
+                .replace("{error}", &error)
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn call(name: &str, arguments: &str) -> ToolCall {
+        ToolCall {
+            id: "c".to_owned(),
+            name: name.to_owned(),
+            arguments: arguments.to_owned(),
+        }
+    }
+
+    #[test]
+    fn the_same_call_failing_the_same_way_three_times_stops() {
+        let mut repeats = RepeatFailures::default();
+        let c = call("edit_file", r#"{"path":"a.md"}"#);
+        let error = "Error: This edit_file call had no text to change.";
+        assert!(repeats.record(&c, error).is_none());
+        assert!(repeats.record(&c, error).is_none());
+        let notice = repeats.record(&c, error).expect("third time stops");
+        assert!(notice.contains("edit_file failed the same way 3 times"));
+        assert!(notice.contains("had no text to change"));
+    }
+
+    #[test]
+    fn a_success_or_a_changed_retry_starts_the_count_again() {
+        let mut repeats = RepeatFailures::default();
+        let c = call("read_file", r#"{"path":"a.md"}"#);
+        let error = "Error: no such file";
+        repeats.record(&c, error);
+        repeats.record(&c, error);
+        assert!(repeats.record(&c, "the file's text").is_none());
+        assert!(repeats.record(&c, error).is_none());
+        // Different arguments each time: a real retry, never stopped.
+        for path in ["b.md", "c.md", "d.md", "e.md"] {
+            let other = call("read_file", &format!(r#"{{"path":"{path}"}}"#));
+            assert!(repeats.record(&other, error).is_none());
+        }
+        // The same call failing with a different error each time isn't stuck either.
+        for n in 0..4 {
+            assert!(repeats.record(&c, &format!("Error: try {n}")).is_none());
+        }
+    }
 
     #[test]
     fn questions_in_plan_mode_are_not_plans() {
