@@ -134,13 +134,20 @@ pub fn find(dir: &Path, name: &str) -> Option<PathBuf> {
         .map(|(_, p)| p)
 }
 
-/// The first line of text of a page (headings' marks taken off), cut short.
+/// The first line of a page's text that isn't a heading (a page's `# Title` only repeats its
+/// name), list marks and bold taken off, cut short. A page of headings only: its first heading.
 fn first_line(text: &str) -> String {
-    let line = text
-        .lines()
-        .map(|l| l.trim().trim_start_matches('#').trim())
-        .find(|l| !l.is_empty())
+    let lines = || text.lines().map(str::trim).filter(|l| !l.is_empty());
+    let line = lines()
+        .find(|l| !l.starts_with('#'))
+        .map(|l| l.trim_start_matches(['-', '*', '+', ' ']).replace("**", ""))
+        .or_else(|| {
+            lines()
+                .next()
+                .map(|l| l.trim_start_matches('#').trim().to_owned())
+        })
         .unwrap_or_default();
+    let line = line.trim();
     let mut out: String = line.chars().take(NOTEBOOK_SUMMARY_CHARS).collect();
     if line.chars().count() > NOTEBOOK_SUMMARY_CHARS {
         out.push('…');
@@ -305,7 +312,8 @@ mod tests {
             vec!["Council"]
         );
         assert_eq!(search(&dir, "car wash")[0].name, "Sam");
-        assert_eq!(list(&dir)[0].summary, "Bin night");
+        // The summary skips the page's own title.
+        assert_eq!(list(&dir)[0].summary, "Wednesday now.");
         assert!(remove(&dir, "sam").unwrap());
         assert!(!remove(&dir, "sam").unwrap());
         assert!(page_name("../evil").is_err());
