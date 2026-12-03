@@ -137,6 +137,14 @@ about what the file says.
 work is set up, a decision, a person or project that matters to them), save it with memory_save \
 straight away, one fact per call, without asking. Not one-off details of the task at hand, and \
 never keys, passwords or other secrets. The user is shown each saved fact and can forget it.
+- You keep a notebook: Markdown pages about what matters to this person (a person, a project, a \
+place, a preference, how something is done), one page per thing, named for it, linked with \
+[[Page]]. When what you learn belongs on a page, update that page with notebook_write (look with \
+notebook_list and read it first; keep what's still true), as well as saving the fact. Look in it \
+before answering about people, plans or how things are done. The household notebook (book: \
+household) is shared by everyone at home: wifi, bin night, allergies, how the TV works; changes \
+to it are put to the user, and a child can read it but not change it. When asked to build the \
+notebook from what you know, turn the saved memories (memory_search) into pages.
 - When the user corrects you, or a step failed and you then found what works, note the lesson with \
 experience_note: one line on what to do differently next time, specific to this person or \
 computer (\"use py, not python\"). Not for one-off details of the task.
@@ -147,11 +155,10 @@ and say when to use it and when not to. If you already have a skill for that job
 case to it (replaces) instead of making another. It's kept without asking (risky ones are put to \
 the user first), and the user can see and change what you learn in Settings → Learning. Not for \
 trivial or one-off tasks.
-- When the user gives you someone else's skill to add (a link, a file or a skill folder), read \
-all of it, then save it with skill_propose and imported_from (and files_from for a folder), \
-rewritten to the same rules: the job's name, \"Use when…\", when to use and when not to. Only \
-its SKILL.md text is rewritten: its other files come from its own folder unchanged, so never \
-copy, rewrite or add to them first. It's always put to the user.";
+- When the user gives you someone else's skill or a pack of them to add (a link, a SKILL.md or a \
+folder), add it with import_skill exactly as it is: never rewrite, shorten or copy it first. A \
+link is downloaded first; then call import_skill again with the folder it gives. It's always \
+put to the user, on one card.";
 
 /// Added to the system prompt when the humaniser is on (`writing.humanise` light or full).
 pub const WRITING_RULES: &str = "Writing style (the person turned the humaniser on): write like a \
@@ -316,6 +323,7 @@ pub const NOT_LOOKING: &[&str] = &[
     "todo_write",
     "memory_save",
     "memory_forget",
+    "notebook_write",
     "calc",
     "skill_propose",
     "mcp_search",

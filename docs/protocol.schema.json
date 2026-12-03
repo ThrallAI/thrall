@@ -1499,6 +1499,30 @@
         "until"
       ]
     },
+    "NotebookPageInfo": {
+      "description": "A page in a notebook list.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The page's name.",
+          "type": "string"
+        },
+        "summary": {
+          "description": "Its first line of text.",
+          "type": "string"
+        },
+        "updated": {
+          "description": "When it last changed, Unix ms.",
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "name",
+        "updated",
+        "summary"
+      ]
+    },
     "NoticeLevel": {
       "description": "Notice prominence.",
       "oneOf": [
@@ -2333,6 +2357,76 @@
           "required": [
             "type",
             "skill"
+          ]
+        },
+        {
+          "description": "Answer to `notebook.list` and `notebook.remove`.",
+          "type": "object",
+          "properties": {
+            "book": {
+              "description": "`mine` or `household`.",
+              "type": "string"
+            },
+            "can_change": {
+              "description": "The person may change it (a child can't change the household's).",
+              "type": "boolean"
+            },
+            "pages": {
+              "description": "Its pages, by name.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/NotebookPageInfo"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "notebook.listed"
+            }
+          },
+          "required": [
+            "type",
+            "book",
+            "pages",
+            "can_change"
+          ]
+        },
+        {
+          "description": "Answer to `notebook.get` and `notebook.save`: one page in full.",
+          "type": "object",
+          "properties": {
+            "book": {
+              "description": "`mine` or `household`.",
+              "type": "string"
+            },
+            "can_change": {
+              "description": "The person may change it.",
+              "type": "boolean"
+            },
+            "name": {
+              "description": "The page's name.",
+              "type": "string"
+            },
+            "text": {
+              "description": "The page, Markdown.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "notebook.page"
+            },
+            "updated": {
+              "description": "When it last changed, Unix ms.",
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "type",
+            "book",
+            "name",
+            "text",
+            "updated",
+            "can_change"
           ]
         },
         {
@@ -4061,6 +4155,98 @@
           "required": [
             "type",
             "name"
+          ]
+        },
+        {
+          "description": "The pages in a notebook: the person's own (`mine`) or the household's (`household`).\nAnswered by `notebook.listed`.",
+          "type": "object",
+          "properties": {
+            "book": {
+              "description": "`mine` or `household`.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "notebook.list"
+            }
+          },
+          "required": [
+            "type",
+            "book"
+          ]
+        },
+        {
+          "description": "One page in full. Answered by `notebook.page`, or `error {invalid}` when there's no such\npage.",
+          "type": "object",
+          "properties": {
+            "book": {
+              "description": "`mine` or `household`.",
+              "type": "string"
+            },
+            "page": {
+              "description": "The page's name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "notebook.get"
+            }
+          },
+          "required": [
+            "type",
+            "book",
+            "page"
+          ]
+        },
+        {
+          "description": "Save a page as the person wrote it (a new page, or a change). A child can't change the\nhousehold notebook. Answered by `notebook.page`, or `error {invalid}` with the reason.",
+          "type": "object",
+          "properties": {
+            "book": {
+              "description": "`mine` or `household`.",
+              "type": "string"
+            },
+            "page": {
+              "description": "The page's name.",
+              "type": "string"
+            },
+            "text": {
+              "description": "The whole page, Markdown.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "notebook.save"
+            }
+          },
+          "required": [
+            "type",
+            "book",
+            "page",
+            "text"
+          ]
+        },
+        {
+          "description": "Remove a page. Answered by `notebook.listed`, or `error {invalid}` with the reason.",
+          "type": "object",
+          "properties": {
+            "book": {
+              "description": "`mine` or `household`.",
+              "type": "string"
+            },
+            "page": {
+              "description": "The page's name.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "notebook.remove"
+            }
+          },
+          "required": [
+            "type",
+            "book",
+            "page"
           ]
         },
         {

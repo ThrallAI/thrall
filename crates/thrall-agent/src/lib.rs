@@ -18,6 +18,7 @@ pub mod hub;
 pub mod images;
 pub mod keys;
 pub mod links;
+pub mod notebook;
 pub mod people;
 pub mod personality;
 pub mod prompts;

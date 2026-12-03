@@ -8,8 +8,7 @@ use thrall_core::constants::CONFIG_FILE;
 use thrall_llm::{ChatMessage, ChatRequest, ChatRole, StreamEvent};
 use thrall_protocol::{ErrorCode, HelperTypeInfo, KeyStatus, Reply, SkillDetail, SkillInfo, Usage};
 use thrall_tools::constants::{
-    SKILL_DESCRIPTION_MAX_CHARS, SKILL_FILE, SKILL_MAX_CHARS, SKILL_SOURCE_MY_WORK,
-    SKILL_SOURCE_USER, SKILLS_DIR,
+    SKILL_DESCRIPTION_MAX_CHARS, SKILL_FILE, SKILL_SOURCE_MY_WORK, SKILL_SOURCE_USER, SKILLS_DIR,
 };
 use thrall_tools::skills::{self, Skill};
 
@@ -309,11 +308,6 @@ fn check_skill_text(description: &str, instructions: &str) -> Result<(), String>
     }
     if instructions.trim().is_empty() {
         return Err("The skill needs instructions.".to_owned());
-    }
-    if instructions.chars().count() > SKILL_MAX_CHARS {
-        return Err(format!(
-            "The instructions are too long (at most {SKILL_MAX_CHARS} characters)."
-        ));
     }
     Ok(())
 }

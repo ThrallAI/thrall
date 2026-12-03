@@ -37,6 +37,7 @@ import { THEME_LABELS, type Theme } from "../theme";
 import { People } from "./People";
 import { Personality } from "./Personality";
 import { Phones } from "./Phones";
+import { Notebook } from "./Notebook";
 import { PCs } from "./PCs";
 import { Providers } from "./Providers";
 import { Safety } from "./Safety";
@@ -1260,6 +1261,9 @@ export function Settings({
     }
     if (section === "personality") {
       return <Personality engine={engine} onStatus={setStatus} Group={Group} />;
+    }
+    if (section === "notebook") {
+      return <Notebook engine={engine} onStatus={setStatus} Group={Group} />;
     }
     if (section === "people") {
       return <People engine={engine} onStatus={setStatus} Row={Row} Group={Group} />;

@@ -10,7 +10,9 @@ mod documents;
 pub(crate) mod files;
 mod helper_type;
 mod images;
+mod import;
 mod mcp;
+mod notebook;
 mod office;
 pub mod schedule;
 mod search;
@@ -40,7 +42,9 @@ pub use documents::ReadDocument;
 pub use files::{EditFile, ListDir, ReadFile, ShowFile, WriteFile};
 pub use helper_type::{PROPOSE_HELPER, ProposeHelper};
 pub use images::{MAKE_IMAGE, MAKE_VIDEO, MakeImage, MakeVideo, VIEW_IMAGE, ViewImage};
+pub use import::ImportSkill;
 pub use mcp::{MCP_CALL, MCP_SEARCH, McpCall, McpSearch};
+pub use notebook::{NotebookList, NotebookRead, NotebookWrite};
 pub use office::{EditPdf, EditSpreadsheet, EditWord, MakePdf};
 pub use schedule::{Schedule, ScheduleList, ScheduleRemove};
 pub use search::{Glob, Grep};
@@ -90,10 +94,14 @@ pub fn core() -> Vec<Arc<dyn Tool>> {
         Arc::new(TodoWrite),
         Arc::new(MemorySave),
         Arc::new(MemorySearch),
+        Arc::new(NotebookList),
+        Arc::new(NotebookRead),
+        Arc::new(NotebookWrite),
         Arc::new(SessionsList),
         Arc::new(SessionRead),
         Arc::new(UseSkill),
         Arc::new(ProposeSkill),
+        Arc::new(ImportSkill),
         Arc::new(ProposeHelper),
         Arc::new(Delegate),
         Arc::new(AgentResult),

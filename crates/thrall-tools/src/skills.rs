@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 
 use crate::constants::{DAY_MS, SKILL_STALE_DAYS, SKILL_USAGE_FILE};
 use crate::constants::{
-    PROJECT_DIR, SKILL_FILE, SKILL_MAX_CHARS, SKILL_NAME_MAX_CHARS, SKILL_RISK_COMMANDS,
-    SKILL_RISK_DELETES, SKILL_RISK_RUNS_DOWNLOADS, SKILL_RISK_SECRETS, SKILL_RISK_SENDS,
-    SKILL_RUN_HELPER, SKILL_SOURCE_FILES, SKILL_SOURCE_MY_WORK, SKILL_SOURCE_USER, SKILLS_DIR,
+    PROJECT_DIR, SKILL_FILE, SKILL_NAME_MAX_CHARS, SKILL_RISK_COMMANDS, SKILL_RISK_DELETES,
+    SKILL_RISK_RUNS_DOWNLOADS, SKILL_RISK_SECRETS, SKILL_RISK_SENDS, SKILL_RUN_HELPER,
+    SKILL_SOURCE_FILES, SKILL_SOURCE_MY_WORK, SKILL_SOURCE_USER, SKILLS_DIR,
 };
 use crate::constants::{
     SKILL_NAME_MAX_WORDS, SKILL_NAME_MIN_WORDS, SKILL_NOT_HEADING, SKILL_SIMILAR_IGNORE,
@@ -99,18 +99,50 @@ pub(crate) fn front_matter(text: &str) -> (Vec<(String, String)>, String) {
     let Some((front, body)) = rest.split_once("\n---") else {
         return (Vec::new(), text.to_owned());
     };
-    let pairs = front
-        .lines()
-        .filter_map(|line| line.split_once(':'))
-        .map(|(key, value)| {
-            (
-                key.trim().to_owned(),
-                value.trim().trim_matches('"').to_owned(),
-            )
-        })
-        .collect();
     let body = body.trim_start_matches(['-', '\r', '\n']).trim().to_owned();
-    (pairs, body)
+    (front_pairs(front), body)
+}
+
+/// The top-level `key: value` pairs of YAML front matter as Agent Skills write it: quoted values,
+/// and values that run over several indented lines (`description: >`, `|`, or a plain value that
+/// carries on), joined into one line. Indented lines under a key with no value (a `metadata:` map)
+/// belong to that key and are left out, so a nested `name:` can't stand in for the skill's own.
+fn front_pairs(front: &str) -> Vec<(String, String)> {
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    // The last key's value is still taking indented lines; false under a map (`metadata:`).
+    let mut open = false;
+    for line in front.lines() {
+        let indented = line.starts_with([' ', '\t']);
+        if indented {
+            let more = line.trim();
+            if open
+                && !more.is_empty()
+                && let Some((_, value)) = pairs.last_mut()
+            {
+                if !value.is_empty() {
+                    value.push(' ');
+                }
+                value.push_str(more);
+            }
+            continue;
+        }
+        let Some((key, value)) = line.split_once(':') else {
+            open = false;
+            continue;
+        };
+        let value = value.trim();
+        let block = matches!(value, ">" | "|" | ">-" | "|-" | ">+" | "|+");
+        // A key with nothing after it starts a map; its indented lines aren't a value.
+        open = block || !value.is_empty();
+        let value = if block { "" } else { value };
+        let value = value
+            .strip_prefix('"')
+            .and_then(|v| v.strip_suffix('"'))
+            .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))
+            .unwrap_or(value);
+        pairs.push((key.trim().to_owned(), value.to_owned()));
+    }
+    pairs
 }
 
 /// A `SKILL.md`'s front matter and body.
@@ -145,7 +177,8 @@ fn read_dir(root: &Path, personal: bool) -> Vec<Skill> {
             name: front.name.filter(|n| !n.is_empty()).unwrap_or(folder_name),
             description: front.description.unwrap_or_default(),
             dir,
-            body: body.chars().take(SKILL_MAX_CHARS).collect(),
+            // All of it, as its author wrote it: a skill is only loaded when it's used.
+            body,
             helper: front.helper,
             personal,
             rating: front.rating,

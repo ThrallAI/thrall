@@ -97,6 +97,21 @@ pub struct ToolContext {
     /// The companion PC the session works on (`None`: this computer). A job it schedules works
     /// there too.
     pub pc: Option<String>,
+    /// Who the tool works for: the owner, someone else, a child.
+    pub asker: Asker,
+    /// The engine's data folder, shared by everyone in the household (`data_dir` is the person's
+    /// own), if known.
+    pub shared_dir: Option<PathBuf>,
+}
+
+/// Who a tool is working for, so a tool can treat the owner, other adults and children
+/// differently (a child reads the household notebook but can't change it).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Asker {
+    /// The person who runs this Thrall.
+    pub owner: bool,
+    /// The owner made theirs a child's account.
+    pub child: bool,
 }
 
 impl ToolContext {
