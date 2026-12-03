@@ -64,6 +64,12 @@ pub const LINE_MAX_CHARS: usize = 2000;
 pub const EDIT_MAX_CHANGES: usize = 50;
 /// Most changed lines (with a little context) `edit_file` shows back to the model.
 pub const EDIT_SHOWN_MAX_LINES: usize = 80;
+/// `edit_file`'s answer to a call that came with a path but no text to change, so the model sends
+/// the text instead of repeating the same empty call or rewriting the whole file.
+pub const EDIT_NO_CHANGE_TEXT: &str = "This edit_file call had no text to change: only the path \
+     arrived. Nothing was changed. Call edit_file again with the change in edits, like \
+     {\"path\": \"notes.md\", \"edits\": [{\"old_string\": \"exact text from the file\", \
+     \"new_string\": \"what it becomes\"}]}. Don't rewrite the whole file for this.";
 
 /// Most entries `list_dir` shows.
 pub const LIST_MAX_ENTRIES: usize = 500;
