@@ -7,6 +7,78 @@ number (0.2.0) and a fix-only release bumps the last (0.1.1).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
+A notebook Thrall keeps (yours, and one the household shares), skills and whole skill packs added
+exactly as their authors wrote them, helpers that split work and don't trip over each other, an
+Unleashed switch for the owner, and MCP servers on the new standard. Installers are not signed
+yet, so Windows may show a SmartScreen warning. Phone app: still 0.5.1 and it keeps working; its
+notebook view, Unleashed controls and the empty-reply fix below come with the next phone update.
+
+### Added
+
+- **Notebook** (Settings → Notebook): Markdown pages Thrall keeps about what matters to you (a
+  person, a project, a place, a preference, how something is done), one page per thing, linked
+  with `[[Page]]`. Thrall updates them as it learns and looks in them before answering. Read,
+  search, edit, start or remove pages by hand; they're plain files in your data folder, so any
+  editor or Obsidian opens them. Say "Build my notebook from what you remember" to start from
+  what it already knows.
+- **Household notebook**: one more notebook everyone at home shares (wifi, bin night, allergies,
+  how the TV works). Changes Thrall makes to it are put to you first; a child's account can read
+  it but not change it.
+- **Add skill packs as they are**: "Add these skills: &lt;folder, SKILL.md or link&gt;". A GitHub
+  repository, a folder or file in one, a .zip or a SKILL.md link is downloaded, and a whole pack
+  comes in on one card that shows every file. Skills arrive byte for byte under their own names,
+  scripts and all; the card rates them (High from the web or with scripts) and says what they'd
+  replace. No size limit: a very big one just says so.
+- **Unleashed** (Settings → General → Safety, owner only, type UNLEASH to turn it on): the owner's
+  chats stop asking before acting, high-risk steps included. Wiping or formatting a disk still
+  asks every time, and Plan mode still only plans. A red bar in every chat says it's on; **Chain
+  him** there, or `/chain` from any app, turns it off at once, even mid-task. Unleashed chats get
+  500 steps a turn (or no limit if the step setting is 0). In the terminal the status bar shows
+  UNLEASHED.
+- New helper types: **tester** (runs tests and builds, changes no files, reports exact results),
+  **explorer** (finds where things are) and **summariser** (boils long things down). Each built-in
+  type says when to use it and when not to, and gets only the tools it needs.
+- **Reading helpers model** (Settings → Providers): researcher, explorer and summariser helpers
+  can run on a cheaper model. Empty keeps Thrall's own model.
+- Thrall starts one helper per independent part of a job in the same reply, so they work side by
+  side. Settings → Permissions & safety → Helpers shows how often each type is used and how often
+  they ran side by side.
+- Thrall can offer a new helper type; it's always put to you as a card first.
+- Skills Thrall learns are named for the job (2 to 4 words, like `cast-to-tv`), start with "When
+  to use" and "When not to use", and a near-copy of an existing skill updates that skill instead
+  of adding another.
+- Skill use counts: Settings → Learning and `/skills` show how often each skill was used and flag
+  ones unused for a month.
+- Each skill can run **in a helper** or **inline** in the chat (a switch in Settings → Learning).
+- MCP servers on the 2026-07-28 standard connect, as well as ones on the older standard.
+- A turn stops when the same step fails the same way three times in a row, and says why, instead
+  of trying again and again.
+
+### Changed
+
+- Skills are read in full: the 40,000-character cut is gone (a skill is only loaded when it's
+  used).
+- Helpers working side by side can't change the same file: the first to edit it holds it until
+  it ends, and the other says so in its answer so Thrall can finish it after.
+- An edit of Thrall's own settings file asks every time, in every mode.
+
+### Fixed
+
+- Edits, PDFs and Word documents sent with nothing to change or write no longer fail over and
+  over: the text is required, and a refusal shows a call that works.
+- The phone no longer shows Copy and Read aloud under an empty reply (with the next phone update).
+- Settings → People: a person's buttons wrap instead of running off the side.
+- Settings → PCs: the owner's own PC reads "Your PC", not "You's PC".
+- Removing a skill also removes its use count.
+
+### Security
+
+- Updated curve25519-dalek (RUSTSEC-2026-0620), snow (RUSTSEC-2026-0626) and calamine
+  (RUSTSEC-2026-0628: a crafted .xls, .xlsb or .ods file could crash Thrall or use up memory).
+- Updated pin-project-lite: the version Thrall used was withdrawn from crates.io.
+
 ## [0.3.0] - 2026-11-23
 
 The Beta. Long jobs can run with no step limit, pictures show once, slash commands work in a new
@@ -344,7 +416,8 @@ The first public preview.
 - First-run key setup in the desktop app, a welcome screen and a one-minute tour.
 - Installers built by CI for every release, with `SHA256SUMS.txt`.
 
-[Unreleased]: https://github.com/ThrallAI/thrall/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ThrallAI/thrall/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ThrallAI/thrall/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ThrallAI/thrall/compare/v0.2.5...v0.3.0
 [0.2.5]: https://github.com/ThrallAI/thrall/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/ThrallAI/thrall/compare/v0.2.3...v0.2.4

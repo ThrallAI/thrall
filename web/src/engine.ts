@@ -190,7 +190,7 @@ export class Engine {
       this.send({
         type: "hello",
         protocols: [PROTOCOL_VERSION],
-        client: { kind: CLIENT_KIND, name: CLIENT_NAME, version: "0.3.0" },
+        client: { kind: CLIENT_KIND, name: CLIENT_NAME, version: "0.4.0" },
         token: this.where.token,
       })
         .then((reply) => {
