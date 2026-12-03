@@ -483,3 +483,63 @@ async fn downloads_go_anywhere_but_the_system_folders() {
     );
     assert_ne!(other.as_deref(), Some(DOWNLOAD_SYSTEM_FOLDER));
 }
+
+#[tokio::test]
+async fn make_pdf_and_edit_word_require_what_they_write() {
+    use thrall_tools::constants::{PDF_NO_CONTENT, WORD_NO_CHANGES};
+    use thrall_tools::tools::{EditWord, MakePdf};
+    let (ctx, _rx) = ctx("payloads").await;
+    // The schemas ask for content, so a model can't send only the path.
+    for tool in [&MakePdf as &dyn Tool, &EditWord] {
+        let required = tool.parameters()["required"].clone();
+        assert_eq!(required, json!(["path", "content"]), "{}", tool.name());
+    }
+    // The call seen on 3 Dec (path and title only) is refused with an example of one that works.
+    let path_only = json!({"path": "shopping-list.pdf", "title": "Shopping List"});
+    assert_eq!(
+        MakePdf.precheck(&ctx, &path_only).as_deref(),
+        Some(PDF_NO_CONTENT)
+    );
+    assert!(PDF_NO_CONTENT.contains("\"content\": \"# Shopping list"));
+    let empty = json!({"path": "list.pdf", "content": "  "});
+    assert_eq!(
+        MakePdf.precheck(&ctx, &empty).as_deref(),
+        Some(PDF_NO_CONTENT)
+    );
+    // content "" with a source lays out the source.
+    std::fs::write(ctx.workspace.join("list.md"), "# List\n- milk\n").unwrap();
+    let from_source = json!({"path": "list.pdf", "content": "", "source": "list.md"});
+    assert_eq!(MakePdf.precheck(&ctx, &from_source), None);
+    // edit_word: neither a new document nor changes is refused with both examples.
+    let none = json!({"path": "notes.docx", "content": ""});
+    assert_eq!(
+        EditWord.precheck(&ctx, &none).as_deref(),
+        Some(WORD_NO_CHANGES)
+    );
+    assert_eq!(
+        EditWord
+            .precheck(&ctx, &json!({"path": "notes.docx"}))
+            .as_deref(),
+        Some(WORD_NO_CHANGES)
+    );
+    // A new document, then a change to it with content "".
+    let made = EditWord
+        .run(
+            &ctx,
+            json!({"path": "notes.docx", "content": "# Notes\n\nBuy milk"}),
+        )
+        .await;
+    assert!(made.ok, "{}", made.content);
+    let change = json!({"path": "notes.docx", "content": "",
+        "replacements": [{"find": "Buy milk", "replace": "Buy bread"}]});
+    assert_eq!(EditWord.precheck(&ctx, &change), None);
+    let changed = EditWord.run(&ctx, change).await;
+    assert!(changed.ok, "{}", changed.content);
+    let text = thrall_tools::documents::extract(&ctx.workspace.join("notes.docx"))
+        .unwrap()
+        .text;
+    assert!(
+        text.contains("Buy bread") && !text.contains("Buy milk"),
+        "{text}"
+    );
+}

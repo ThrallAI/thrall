@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 use thrall_gates::Effect;
 
 use crate::constants::{
-    CUSTOM_MARGIN_MM, PDF_LAYOUTS, PDF_PREVIEW_DIR, PDF_PREVIEW_KEEP_SECS, PDF_PREVIEW_MAX_PAGES,
-    PDF_PREVIEW_SCALE, PICTURES_MARGIN_MM,
+    CUSTOM_MARGIN_MM, PDF_LAYOUTS, PDF_NO_CONTENT, PDF_PREVIEW_DIR, PDF_PREVIEW_KEEP_SECS,
+    PDF_PREVIEW_MAX_PAGES, PDF_PREVIEW_SCALE, PICTURES_MARGIN_MM, WORD_NO_CHANGES,
 };
 use crate::diff;
 use crate::office::{embed, layout, markdown, pdf, pictures, print, sheets, word};
@@ -200,6 +200,14 @@ struct WordArgs {
     content: Option<String>,
 }
 
+/// The new document's markdown. content is required, so "" (or only spaces) means none: the
+/// call changes an existing document with replacements.
+fn word_content(args: &Value) -> Option<&str> {
+    args.get("content")
+        .and_then(Value::as_str)
+        .filter(|c| !c.trim().is_empty())
+}
+
 fn word_replacements(args: &Value) -> Vec<word::Replacement> {
     args.get("replacements")
         .and_then(Value::as_array)
@@ -225,8 +233,8 @@ impl Tool for EditWord {
         "Word documents (.docx). Either make a new one from content — markdown: headings (the \
          first # is the title), paragraphs, bullet and numbered lists, tables, code, quotes, \
          **bold**, *italic*, links — laid out with real Word styles, tables and numbered lists \
-         (replaces the file if it exists); or change an existing one with replacements: \
-         [{find, replace}] — exact text, layout and formatting kept (read it with read_document \
+         (replaces the file if it exists); or change an existing one with content \"\" and \
+         replacements: [{find, replace}] — exact text, layout and formatting kept (read it with read_document \
          first to copy the text exactly). Layout options for a new document: font_size (body \
          text; headings keep their proportions) or sizes {title, heading, subheading, text} \
          exactly — always with the unit the user used, \"12px\" or \"9pt\"; spacing compact|normal; \
@@ -242,7 +250,7 @@ impl Tool for EditWord {
         );
         props.insert(
             "content".into(),
-            json!({ "type": "string", "description": "For a new document: its text as markdown" }),
+            json!({ "type": "string", "description": "For a new document: its text as markdown. \"\" when changing an existing one with replacements" }),
         );
         props.insert(
             "replacements".into(),
@@ -259,10 +267,12 @@ impl Tool for EditWord {
                 }
             }),
         );
-        json!({ "type": "object", "properties": props, "required": ["path"] })
+        // content is required so a call always says what to write: some models otherwise send
+        // only the path, again and again.
+        json!({ "type": "object", "properties": props, "required": ["path", "content"] })
     }
     fn title(&self, args: &Value) -> String {
-        if args.get("content").is_some() {
+        if word_content(args).is_some() {
             format!("Writing {}", arg_str(args, "path"))
         } else {
             format!("Editing {}", arg_str(args, "path"))
@@ -276,14 +286,10 @@ impl Tool for EditWord {
                     .to_owned(),
             );
         }
-        let has_content = args.get("content").and_then(Value::as_str).is_some();
+        let has_content = word_content(args).is_some();
         let has_replacements = !word_replacements(args).is_empty();
         if has_content == has_replacements {
-            return Some(
-                "give either content (a new document) or replacements (changes to an existing \
-                 one)"
-                    .to_owned(),
-            );
+            return Some(WORD_NO_CHANGES.to_owned());
         }
         if has_replacements && !path.exists() {
             return Some(format!(
@@ -299,7 +305,7 @@ impl Tool for EditWord {
     fn effect(&self, ctx: &ToolContext, args: &Value) -> Effect {
         let path = resolve(&ctx.workspace, arg_str(args, "path"));
         let shown = display(&ctx.workspace, &path);
-        let d = match args.get("content").and_then(Value::as_str) {
+        let d = match word_content(args) {
             Some(content) => {
                 let old = crate::documents::extract(&path).ok().map(|d| d.text);
                 Some(diff::make(&shown, old.as_deref(), content))
@@ -327,7 +333,7 @@ impl Tool for EditWord {
             let path = resolve(&ctx.workspace, &a.path);
             let shown = display(&ctx.workspace, &path);
             let target = path.clone();
-            let result = match a.content {
+            let result = match a.content.filter(|c| !c.trim().is_empty()) {
                 Some(content) => {
                     let existed = path.exists();
                     blocking(move || word::create(&target, &content, &page_layout))
@@ -690,13 +696,19 @@ fn pdf_source(ctx: &ToolContext, args: &Value) -> Result<PdfSource, String> {
         .unwrap_or("document")
     {
         "document" => {
-            if let Some(content) = args.get("content").and_then(Value::as_str) {
+            // content is required, so "" (or only spaces) means none: lay out source instead.
+            if let Some(content) = args
+                .get("content")
+                .and_then(Value::as_str)
+                .filter(|c| !c.trim().is_empty())
+            {
                 return Ok(PdfSource::Document(content.to_owned()));
             }
             let source = args
                 .get("source")
                 .and_then(Value::as_str)
-                .ok_or_else(|| "give content (markdown) or source (a .md file)".to_owned())?;
+                .filter(|s| !s.trim().is_empty())
+                .ok_or_else(|| PDF_NO_CONTENT.to_owned())?;
             let path = resolve(&ctx.workspace, source);
             std::fs::read_to_string(&path)
                 .map(PdfSource::Document)
@@ -819,7 +831,8 @@ impl Tool for MakePdf {
          certificates, cards, menus). html: the whole page with its CSS, printed exactly as \
          written; set the paper with CSS (@page { size: A5; margin: 12mm }) and new pages with \
          break-after: page. The fonts 'Instrument Sans' and 'IBM Plex Mono' are available.\n\
-         Every layout: pictures in the working folder (or ones you made or were sent) go into \
+         Every layout: content is always given (\"\" when the PDF comes from source, images or \
+         html). Pictures in the working folder (or ones you made or were sent) go into \
          the PDF, and one that can't be found stops it and is named. paper A4|Letter; margin_mm. \
          Replaces path if it exists. Use this whenever someone asks for a PDF."
     }
@@ -839,7 +852,7 @@ impl Tool for MakePdf {
         );
         props.insert(
             "content".into(),
-            json!({ "type": "string", "description": "document: the document as markdown" }),
+            json!({ "type": "string", "description": "document: the document as markdown. \"\" when the PDF comes from source, images or html" }),
         );
         props.insert(
             "source".into(),
@@ -872,7 +885,9 @@ impl Tool for MakePdf {
             "html".into(),
             json!({ "type": "string", "description": "custom: the page as HTML with its CSS" }),
         );
-        json!({ "type": "object", "properties": props, "required": ["path"] })
+        // content is required so a call always says what goes in: some models otherwise send
+        // only the path and a title, again and again.
+        json!({ "type": "object", "properties": props, "required": ["path", "content"] })
     }
     fn title(&self, args: &Value) -> String {
         format!("Making {}", arg_str(args, "path"))

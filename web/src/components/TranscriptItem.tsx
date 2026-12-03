@@ -100,7 +100,7 @@ export const TranscriptItem = memo(function TranscriptItem({
             {item.thinking && !item.text ? <div className="th-thinking">Thinking…</div> : null}
             {item.text ? <Markdown text={item.text} /> : null}
             {item.streaming ? <span className="th-caret" aria-hidden="true" /> : null}
-            {!item.streaming && item.text ? (
+            {!item.streaming && item.text.trim() ? (
               <div className="th-msg-tools">
                 <CopyButton text={() => item.text} />
                 {onRetry ? (
