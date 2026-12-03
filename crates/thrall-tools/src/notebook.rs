@@ -78,7 +78,7 @@ pub fn page_name(name: &str) -> Result<String, String> {
         .unwrap_or(name)
         .trim();
     if name.is_empty() {
-        return Err("give the page a name (what it's about: \"Tiff\", \"Bin night\")".to_owned());
+        return Err("give the page a name (what it's about: \"Sam\", \"Bin night\")".to_owned());
     }
     if name.chars().count() > NOTEBOOK_NAME_MAX_CHARS {
         return Err(format!(

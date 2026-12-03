@@ -190,7 +190,7 @@ impl Tool for NotebookWrite {
             "type": "object",
             "properties": {
                 "book": book_param(),
-                "page": { "type": "string", "description": "The page's name: what it's about (\"Tiff\", \"Bin night\")" },
+                "page": { "type": "string", "description": "The page's name: what it's about (\"Sam\", \"Bin night\")" },
                 "text": { "type": "string", "description": "The whole page, Markdown" },
                 "why": { "type": "string", "description": "What changed, in a few words" }
             },
