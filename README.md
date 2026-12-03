@@ -1,13 +1,29 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
+    <img src="docs/images/banner-light.png" alt="Thrall, the household agent" width="100%">
+  </picture>
+</p>
+
 # Thrall
 
-**An AI agent that works on your own computer, with your own AI key.** Ask in plain words and
-Thrall reads and changes files, runs commands, browses the web and remembers what matters, while
-asking before anything changes. Use it from the desktop app, a browser, the terminal or your phone.
+**A self-learning AI agent for the whole household.** Thrall works on your own computers with your
+own AI key. Ask in plain words and it reads and changes files, runs commands and browses the web,
+asking before anything changes. It learns as it works: what it works out becomes a skill it uses
+next time, and it runs the skills other people share.
 
-**One Thrall for the whole household, or a small team.** Set it up once on one PC; everyone else's
-PC joins it in a minute. Each person gets their own chats and memory, their work happens on their
-own PC, and the AI key and the bill stay in one place. Controls per person (a child's account,
-commands off, what you can see) are there when you want them, and off until you do.
+<p align="center">
+  <img src="docs/images/hero.gif" alt="Asking Thrall to swap two chores in a file: it shows the change as a diff, and makes it after Yes" width="820">
+</p>
+
+**One Thrall for everyone at home.** Set it up once on one PC; the other PCs join it in a minute.
+Each person gets their own chats and memory, their work happens on their own PC, and the AI key
+and the bill stay in one place. A child's account, commands off, what you can see: there when you
+want them, off until you do.
+
+<p align="center">
+  <img src="docs/images/household.png" alt="Settings: People with You, Sam, Alex and Mia; adding a phone for Mia; Sam's laptop joined to this Thrall" width="820">
+</p>
 
 > **Preview (0.x).** Early and actively changing; see the [changelog](CHANGELOG.md) for what's new. Windows is used day to day; Linux
 > (Ubuntu, Omarchy) is new; **macOS builds are made automatically but haven't been tested by hand
@@ -24,6 +40,21 @@ commands off, what you can see) are there when you want them, and off until you 
 4. Ask for something in plain words, for example *"make a to-do list app as one HTML file"*, and
    read each card before you press Allow.
 5. Want it on your phone? Settings → Phones → **Add a phone** ([more](#first-run)).
+
+## It learns as it works
+
+- **Skills it learns.** When Thrall works out how to do a job, it saves the steps as a skill named
+  for the job (like `cast-to-tv`) and uses it next time. Settings → Learning shows how often each
+  one is used and which have gone unused.
+- **A notebook you can read.** Thrall keeps Markdown pages about what matters to you (people,
+  projects, places, how things are done), linked like a wiki, and updates them as it learns. The
+  household shares one more: wifi, bin night, allergies. Plain files, so Obsidian opens them too.
+- **Skills other people share.** "Add this skill for me: &lt;folder or GitHub link&gt;". Agent Skills
+  install exactly as written, a whole pack at once, scripts and all.
+- **Helpers that split the work.** Thrall starts a helper for each separate part of a job, and they
+  work side by side: a researcher, an explorer, a tester, a summariser, or one it writes for you.
+- **MCP servers**, on the new 2026-07-28 standard and the older one, loaded only when a task needs
+  them.
 
 ## What you get
 
@@ -44,6 +75,8 @@ commands off, what you can see) are there when you want them, and off until you 
 - **Controls per person**, all off until you switch them on: no commands, no changes in system
   folders, no phones, a child's account with answers fit for their age, and what you can see of
   their chats (they're always told). Settings → People → Controls.
+- **Unleashed** (the owner only): Thrall stops asking before it acts in your own chats. Wiping a
+  disk still asks. A red bar says it's on, and **Chain him** turns it off at once.
 
 ## Install
 
