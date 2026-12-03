@@ -26,6 +26,20 @@ pub const STEPS_WARNING_NUDGE: &str = "You've used {used} of this turn's {max} s
 pub const STEPS_STOPPED_NOTICE: &str = "Stopped after {max} steps in one turn. Say \"carry on\" \
      to let Thrall continue, or raise the step limit in Settings.";
 
+/// How a failed tool result begins (every tool reports a failure this way).
+pub const TOOL_ERROR_PREFIX: &str = "Error:";
+
+/// The same tool call failing the same way this many times in a row stops the turn: trying it
+/// again only spends more (on 25 Nov 2026 one turn sent the same failing call ~250 times).
+pub const REPEAT_FAILURE_LIMIT: usize = 3;
+
+/// The most of the error shown in the stop notice.
+pub const REPEAT_FAILURE_ERROR_MAX_CHARS: usize = 300;
+
+/// Shown when a turn stops on a repeated failure. `{tool}`, `{times}` and `{error}` are filled in.
+pub const REPEAT_FAILURE_NOTICE: &str = "Stopped: {tool} failed the same way {times} times in a \
+     row, so trying again wouldn't help. The error was: {error} Tell Thrall what to do next.";
+
 /// Added to the first tool result of a turn, so Thrall knows its step limit from the start.
 /// `{max}` is filled in.
 pub const STEP_TAG_FIRST: &str = "[this message has {max} steps; step 1 used]";
