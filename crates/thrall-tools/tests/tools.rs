@@ -235,6 +235,40 @@ async fn several_edits_go_in_one_call_or_not_at_all() {
     assert!(EditFile.precheck(&ctx, &both).is_some());
     assert!(!EditFile.run(&ctx, both).await.ok);
     assert!(!EditFile.run(&ctx, json!({"path": "c.py"})).await.ok);
+
+    // Only the path arriving (seen from models on 25 Nov and 3 Dec) gets the one clear answer,
+    // and the file is left alone.
+    let empty = EditFile
+        .run(&ctx, json!({"path": "c.py", "replace_all": false}))
+        .await;
+    assert!(!empty.ok);
+    assert!(
+        empty.content.contains("no text to change"),
+        "{}",
+        empty.content
+    );
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "a = 10\nbb = 2\nc = 30\n"
+    );
+}
+
+#[test]
+fn edit_file_requires_the_text_to_change() {
+    // A call with only the path must not fit the schema the model is given.
+    let schema = EditFile.parameters();
+    let required: Vec<&str> = schema["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|v| v.as_str())
+        .collect();
+    assert_eq!(required, ["path", "edits"]);
+    assert_eq!(schema["properties"]["edits"]["minItems"], 1);
+    assert_eq!(
+        schema["properties"]["edits"]["items"]["required"],
+        json!(["old_string", "new_string"])
+    );
 }
 
 #[tokio::test]
