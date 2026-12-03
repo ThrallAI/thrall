@@ -793,6 +793,16 @@ pub const LAYOUT_TITLE_OVER_HEADING: f64 = 1.2;
 /// make_pdf layouts: markdown laid out as a document, one picture per page, or a page Thrall
 /// designs itself.
 pub const PDF_LAYOUTS: &[&str] = &["document", "pictures", "custom"];
+/// make_pdf called with nothing to put in it (some models send only the path, again and again:
+/// the example shows the call that works).
+pub const PDF_NO_CONTENT: &str = "nothing to put in the PDF: give content, the document as \
+     markdown, like {\"path\": \"list.pdf\", \"content\": \"# Shopping list\\n- milk\\n- bread\"}, \
+     or source, a .md file to lay out (content \"\")";
+/// edit_word called with neither a new document nor changes. The example shows both calls.
+pub const WORD_NO_CHANGES: &str = "give either content, a new document as markdown, like \
+     {\"path\": \"notes.docx\", \"content\": \"# Notes\\nFirst line\"}, or replacements, changes to \
+     an existing one, like {\"path\": \"notes.docx\", \"content\": \"\", \"replacements\": \
+     [{\"find\": \"old text\", \"replace\": \"new text\"}]}";
 /// The pictures layout's margin when none is given, in millimetres.
 pub const PICTURES_MARGIN_MM: f64 = 10.0;
 /// The custom layout's margin when none is given (its own CSS sets the page), in millimetres.

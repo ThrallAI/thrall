@@ -568,7 +568,8 @@ private fun ChatRow(
             } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Markdown(item.text + if (item.streaming) " ▍" else "", onPath = openPath, pathOf = pathOf)
                 Attached(item.files, files)
-                if (!item.streaming) {
+                // An empty reply (the turn ended on a step) has nothing to read aloud or copy.
+                if (!item.streaming && item.text.isNotBlank()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text(
                             if (beingRead) "■ Stop reading" else "🔊 Read aloud",
