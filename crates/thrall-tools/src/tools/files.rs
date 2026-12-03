@@ -5,8 +5,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::constants::{
-    EDIT_MAX_CHANGES, EDIT_SHOWN_MAX_LINES, LINE_MAX_CHARS, LIST_MAX_ENTRIES, READ_DEFAULT_LINES,
-    READ_MAX_BYTES, RESULT_MAX_CHARS,
+    EDIT_MAX_CHANGES, EDIT_NO_CHANGE_TEXT, EDIT_SHOWN_MAX_LINES, LINE_MAX_CHARS, LIST_MAX_ENTRIES,
+    READ_DEFAULT_LINES, READ_MAX_BYTES, RESULT_MAX_CHARS,
 };
 use thrall_gates::Effect;
 
@@ -304,6 +304,7 @@ impl EditArgs {
                 new_string: new.clone(),
                 replace_all: self.replace_all,
             }]),
+            (None, None) => Err(EDIT_NO_CHANGE_TEXT.to_owned()),
             _ => Err("give old_string and new_string, or a list of changes in edits".to_owned()),
         }
     }
@@ -314,20 +315,24 @@ impl Tool for EditFile {
         "edit_file"
     }
     fn description(&self) -> &'static str {
-        "Replace exact text in a file. Put every change to the file in one call: list them in \
-         edits (applied in order; if any can't be made, none are), or give a single \
-         old_string/new_string. Each old_string must match the file exactly (including \
-         indentation) and be unique unless replace_all is true. Read the file first. The result \
-         shows the changed lines as they now are, so there's no need to read the file again."
+        "Replace exact text in a file. Put every change to the file in one call, listed in edits \
+         (one or more; applied in order; if any can't be made, none are). Each old_string must \
+         match the file exactly (including indentation) and be unique unless replace_all is \
+         true. Read the file first. The result shows the changed lines as they now are, so \
+         there's no need to read the file again."
     }
     fn parameters(&self) -> Value {
+        // The text to change is required, so a call can't be valid with only the path (the
+        // optional single old_string/new_string let models send just the path, 25 Nov and 3 Dec).
+        // A single change given directly is still accepted when it comes, just not offered.
         json!({
             "type": "object",
             "properties": {
                 "path": { "type": "string" },
                 "edits": {
                     "type": "array",
-                    "description": "Several changes to this file, made together",
+                    "description": "The changes to this file, made together (one or more)",
+                    "minItems": 1,
                     "items": {
                         "type": "object",
                         "properties": {
@@ -337,12 +342,9 @@ impl Tool for EditFile {
                         },
                         "required": ["old_string", "new_string"]
                     }
-                },
-                "old_string": { "type": "string", "description": "Exact text to replace (one change)" },
-                "new_string": { "type": "string", "description": "Replacement text (one change)" },
-                "replace_all": { "type": "boolean", "description": "Replace every occurrence (one change)" }
+                }
             },
-            "required": ["path"]
+            "required": ["path", "edits"]
         })
     }
     fn title(&self, args: &Value) -> String {
