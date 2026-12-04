@@ -13,12 +13,12 @@ pub use events::{
     QuestionItem, Risk, Role, SavedFile, StepStatus, TaskItem, TaskStatus, TurnStatus, Usage,
 };
 pub use requests::{
-    AppRelease, BlockedPcInfo, ClientInfo, ClientKind, CommandItem, DeviceInfo, EngineInfo,
-    FactInfo, FolderEntry, GroupInfo, HelperTypeInfo, KeyStatus, LessonInfo, Limits, LocalFound,
-    ModeLimit, NotebookPageInfo, OverseenChat, PcLinkInfo, PcRequestInfo, PersonInfo, PersonRules,
-    PersonalityPreset, PhoneInfo, RemoteInfo, Reply, ReplyFrame, Request, RequestFrame,
-    RewindAction, RewindFile, SessionInfo, SessionState, SettingValue, SkillDetail, SkillInfo,
-    ThrallFolder, UserInfo,
+    AppRelease, BackupItem, BlockedPcInfo, ClientInfo, ClientKind, CommandItem, DeviceInfo,
+    EngineInfo, FactInfo, FolderEntry, GroupInfo, HelperTypeInfo, KeyStatus, LessonInfo, Limits,
+    LocalFound, ModeLimit, NotebookPageInfo, OverseenChat, PcLinkInfo, PcRequestInfo, PersonInfo,
+    PersonRules, PersonalityPreset, PhoneInfo, RemoteInfo, Reply, ReplyFrame, Request,
+    RequestFrame, RewindAction, RewindFile, SessionInfo, SessionState, SettingValue, SkillDetail,
+    SkillInfo, ThrallFolder, UserInfo,
 };
 
 /// Whether this build can talk to a peer speaking protocol major `version`.

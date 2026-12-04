@@ -66,6 +66,8 @@ pub async fn shown(state: &AppState, pending: bool) -> Reply {
             .collect(),
         helper_types: thrall_tools::agents::personal(state.my_dir().as_deref())
             .into_iter()
+            .filter(|a| a.name != crate::constants::UNFILTERED_HELPER)
+            .chain(crate::workers::unfiltered(state))
             .map(|a| {
                 let used = helper_use.types.get(&a.name).copied();
                 HelperTypeInfo {
@@ -95,7 +97,7 @@ fn key_env_var(name: &str) -> Option<&'static str> {
 }
 
 /// The key Thrall has for `name`: its environment variable, else the keychain.
-fn stored_key(state: &AppState, name: &str) -> Option<String> {
+pub(crate) fn stored_key(state: &AppState, name: &str) -> Option<String> {
     key_env_var(name)
         .and_then(|v| std::env::var(v).ok())
         .map(|k| k.trim().to_owned())

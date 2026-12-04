@@ -82,7 +82,7 @@ pub fn standing_instructions(state: &AppState, session_id: &str, workspace: &Pat
 /// The helper types Thrall can hand work to (the `agent` tool's `type`), for its own system
 /// prompt; helpers don't start helpers, so theirs leaves it out.
 pub fn helper_types(state: &AppState, workspace: &Path) -> String {
-    let types = thrall_tools::agents::discover(state.my_dir().as_deref(), workspace);
+    let types = crate::workers::helper_kinds(state, workspace);
     let mut out = format!(
         "\n\n# Helper types\n\nWith the agent tool, pick the type that fits. Up to {} helpers work \
          at the same time when you call agent several times in one reply{HELPER_SPLIT_NOTE}",

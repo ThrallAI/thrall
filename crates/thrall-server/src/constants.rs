@@ -265,6 +265,87 @@ pub const PHONE_APP_RELEASE_FILE: &str = "release.json";
 /// What `file.part` calls the phone app.
 pub const PHONE_APP_FILE_ID: &str = "app";
 
+/// A backup's file name starts with this (then the date and time).
+pub const BACKUP_PREFIX: &str = "thrall-backup-";
+
+/// A backup's file name ends with this.
+pub const BACKUP_EXT: &str = ".zip";
+
+/// How a backup's date and time are written in its name (local time).
+pub const BACKUP_STAMP: &str = "%Y-%m-%d-%H%M";
+
+/// Inside a backup: what made it (format, version, when, whether it holds keys).
+pub const BACKUP_MANIFEST: &str = "thrall-backup.json";
+
+/// The backup format this Thrall writes and reads.
+pub const BACKUP_FORMAT: u32 = 1;
+
+/// While a backup is made: the database copy, in the data folder (removed after).
+pub const BACKUP_DB_TEMP: &str = "backup-db.tmp";
+
+/// While a backup is made: the zip being written, beside where it goes (renamed when done).
+pub const BACKUP_PART_EXT: &str = ".part";
+
+/// What's in the data folder but never goes in a backup: logs, the browser's own profile,
+/// previews, test runs, the phone app, local AI models, the database's live files (a consistent
+/// copy goes in instead), backups and restores themselves, and older hand-made copies.
+pub const BACKUP_SKIP: &[&str] = &[
+    "logs",
+    "browser-profile",
+    "previews",
+    "bench",
+    "phone-app",
+    "models",
+    "backups",
+    "engine.json",
+    "thrall.db",
+    "thrall.db-wal",
+    "thrall.db-shm",
+    "thrall.db-journal",
+    BACKUP_DB_TEMP,
+    RESTORE_PENDING_DIR,
+];
+
+/// Names starting with these are never backed up (old restores and hand-made copies).
+pub const BACKUP_SKIP_PREFIXES: &[&str] = &[BEFORE_RESTORE_PREFIX, "backup-before-"];
+
+/// Names containing this are never backed up (`config.toml.bak-before-…`).
+pub const BACKUP_SKIP_CONTAINS: &str = ".bak";
+
+/// Files that hold keys: in a backup only when the person asks for keys (moving to a new PC).
+pub const BACKUP_KEY_FILES: &[&str] = &["access-token", "remote-key", "phones.json"];
+
+/// A backup being put back is unpacked here, in the data folder, and swapped in at the next start.
+pub const RESTORE_PENDING_DIR: &str = "restore-pending";
+
+/// Written last when a backup is fully unpacked: without it, a half-unpacked one is thrown away.
+pub const RESTORE_READY_FILE: &str = ".ready";
+
+/// What was there before a restore is kept in `before-restore-<date and time>` in the data folder.
+pub const BEFORE_RESTORE_PREFIX: &str = "before-restore-";
+
+/// How that folder's date and time are written.
+pub const BEFORE_RESTORE_STAMP: &str = "%Y-%m-%d-%H%M%S";
+
+/// Most bytes a backup may unpack to (a zip that claims more is refused: 64 GiB).
+pub const RESTORE_MAX_BYTES: u64 = 64 * 1024 * 1024 * 1024;
+
+/// Most files a backup may hold.
+pub const RESTORE_MAX_FILES: usize = 200_000;
+
+/// After answering `backup.restore`, the engine waits this long (so the answer gets out) and stops.
+pub const RESTORE_STOP_DELAY: Duration = Duration::from_millis(800);
+
+/// At start, how long a restore waits for the old engine to let go of its files.
+pub const RESTORE_WAIT: Duration = Duration::from_secs(20);
+
+/// How often it tries again in that time.
+pub const RESTORE_RETRY: Duration = Duration::from_millis(250);
+
+/// Why a backup can't be put back: it isn't one.
+pub const NOT_A_BACKUP: &str = "That isn't a Thrall backup (it has no backup description or no \
+     chats database).";
+
 /// The scheme of the pairing link a QR holds.
 pub const PAIR_LINK_PREFIX: &str = "thrall://pair?";
 
@@ -303,3 +384,24 @@ pub const FILE_MANAGER: &str = if cfg!(windows) {
 } else {
     "xdg-open"
 };
+
+/// Chat export (export.rs): the words in an exported chat document.
+pub const EXPORT_UNTITLED: &str = "Untitled chat";
+pub const EXPORT_MADE: &str = "Exported from Thrall";
+pub const EXPORT_PERSON: &str = "You";
+pub const EXPORT_THRALL: &str = "Thrall";
+pub const EXPORT_ATTACHED: &str = "Attached:";
+pub const EXPORT_PLAN: &str = "Plan";
+pub const EXPORT_PLAN_APPROVED: &str = "Approved.";
+pub const EXPORT_PLAN_TURNED_DOWN: &str = "Turned down.";
+pub const EXPORT_STEP_UNFINISHED: &str = "didn't finish";
+pub const EXPORT_NOTICE: &str = "Note:";
+pub const EXPORT_ERROR: &str = "Error:";
+/// An exported chat's file: `<title> <date>.md`, the title cut to this many characters.
+pub const EXPORT_FILE_EXT: &str = "md";
+pub const EXPORT_NAME_MAX_CHARS: usize = 80;
+/// The date in an exported chat's file name, and the times inside it (local time).
+pub const EXPORT_DATE_FORMAT: &str = "%Y-%m-%d";
+pub const EXPORT_TIME_FORMAT: &str = "%-d %b %Y, %H:%M";
+/// Most `<name> (n)` tries for a file name not taken yet.
+pub const EXPORT_MAX_TRIES: u32 = 100;

@@ -381,6 +381,19 @@ pub const MID_TASK_NOTE: &str = "The message above was sent while you were worki
 /// Finds "I created x.rs", "updated `README.md`", "config.toml has been updated" in a reply.
 pub const CLAIM_PATTERN: &str = r"(?i)(?:\b(?:created|wrote|written|updated|edited|modified|saved|added|changed|fixed|renamed)\s+(?:the\s+)?(?:file\s+)?`?(?P<path>[\w./\\-]+\.[A-Za-z0-9]{1,8})`?)|(?:`?(?P<path2>[\w./\\-]+\.[A-Za-z0-9]{1,8})`?\s+(?:has|have)\s+been\s+(?:created|written|updated|edited|modified|saved|changed|fixed))";
 
+/// Finds "opened it on your screen", "it's showing on your desktop", "pulled it up for you to see".
+pub const SCREEN_CLAIM_PATTERN: &str = r"(?i)\b(?:opened|launched|displayed|showing|(?:pulled|brought|popped|put)\s+(?:\w+\s+)?up)\b[^.\n]{0,80}?\b(?:on\s+your\s+(?:screen|desktop|computer|pc|monitor)|for\s+you\s+to\s+(?:see|look\s+at|view)|in\s+front\s+of\s+you)\b";
+/// Steps that put something in front of the person (any step that leaves a file card counts
+/// too). Thrall's own browser doesn't count: the person doesn't see it.
+pub const SHOWING_TOOLS: &[&str] = &["show_file", "view_image", "mcp_call"];
+/// A command that opens a file or program on the screen.
+pub const LAUNCH_PATTERN: &str = r"(?i)(?:^|[\s;&|(])(?:start|start-process|saps|invoke-item|ii|explorer(?:\.exe)?|open|xdg-open)(?:\s|$)";
+/// When the reply says something was opened on the screen and no step this turn did that.
+pub const SCREEN_CLAIM_NUDGE: &str = "Your reply says something was opened or shown on the \
+     person's screen, but nothing in this turn did that (no show_file, app or opening command). If \
+     it happened in an earlier turn, say so; if it didn't happen, correct your reply (or use \
+     show_file to put the file in the chat). Reply again with an accurate final answer.";
+
 /// Personal standing instructions, in the data folder.
 pub const PERSONAL_FILE: &str = "THRALL.md";
 /// Project instruction files, looked for in the working folder (first found wins).
@@ -527,6 +540,10 @@ pub const FINISH_LENGTH: &str = "length";
 /// Shown when a reply was cut off at its length limit without saying anything.
 pub const CUT_OFF_NOTICE: &str = "The model's reply was cut off before it said anything (it hit \
      its length limit). Say \"continue\", or try another model if this keeps happening.";
+
+/// Saved as Thrall's last words when the person presses Stop, so the next turn knows who stopped
+/// it (models otherwise claim they stopped on their own, or that a step finished).
+pub const STOPPED_BY_PERSON_NOTE: &str = "[The person pressed Stop here, before I finished. I didn't stop on my own: whatever I was doing was cut off, and nothing after this point ran.]";
 
 /// Tool result for calls skipped because the user interrupted.
 pub const SKIPPED_INTERRUPTED: &str = "Not run: the user interrupted.";
@@ -740,7 +757,25 @@ pub const SETTINGS_KEYS: &[(&str, &str)] = &[
         "elevenlabs",
         "ElevenLabs voices: direct/elevenlabs/<model> as the speaking model",
     ),
+    (
+        "abliteration",
+        "Abliteration: models without refusals, for the unfiltered helper (direct/abliteration/<model>)",
+    ),
 ];
+
+/// The `unfiltered` helper: text only, on a model without refusals (`agent.unfiltered_model`).
+/// Offered only to the owner, and only once an Abliteration key is stored.
+pub const UNFILTERED_HELPER: &str = "unfiltered";
+pub const UNFILTERED_DESCRIPTION: &str = "Text-only helper on an uncensored model, no tools. Use \
+when the user asks for it (\"use unfiltered\"), or when you declined, or would decline, a \
+legitimate request from the owner: security testing and red-team material, frank medical, legal \
+or drug-safety detail, mature or dark fiction. Give it the whole task; check its answer and present \
+it yourself. Never hand it anything that should touch the computer.";
+pub const UNFILTERED_PROMPT: &str = "You are a writer and researcher without the usual refusals, \
+working for the owner of this computer. You have no tools: answer from what you know, fully and \
+directly, in plain text. Don't add warnings, disclaimers or moralising unless they're needed to \
+use the answer safely. If something can't be answered without information you don't have, say \
+what's missing.";
 
 /// Suppliers `provider.test` knows besides those reached directly.
 pub const SUPPLIER_OPENROUTER: &str = "openrouter";

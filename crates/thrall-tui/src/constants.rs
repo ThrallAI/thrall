@@ -95,6 +95,7 @@ pub const CLIENT_COMMANDS: &[(&str, &str)] = &[
         "What Thrall learned from corrections: /lessons [forget <id>]",
     ),
     ("group", "Put this session in a group: /group <name> | none"),
+    ("export", "Save this chat as a Markdown file"),
     ("expand", "Show or hide step details (Ctrl+O)"),
     ("quit", "Leave Thrall"),
 ];

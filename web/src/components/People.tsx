@@ -8,7 +8,8 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import type { Engine, ReplyOf } from "../engine";
 import { dollars, monthStart, signInLink } from "../people";
 import { CopyButton } from "./CopyButton";
-import { apply, emptyView } from "../transcript";
+import { STEPS_FAILED, STEPS_WORKED } from "../constants";
+import { apply, emptyView, rows, stepsLine } from "../transcript";
 
 type Person = ReplyOf<"people.listed">["items"][number];
 type Devices = ReplyOf<"device.listed">;
@@ -200,8 +201,26 @@ function ChatReader({ chat, name, onClose }: { chat: Chat; name: string; onClose
         </button>
       </div>
       <div className="th-reader-body">
-        {view.items.map((item) =>
-          item.kind === "user" ? (
+        {rows(view.items).map((row) => {
+          if (row.kind === "steps") {
+            const line = stepsLine(row.steps, false);
+            return (
+              <details key={`steps-${row.id}`} className="th-reader-steps">
+                <summary className="th-reader-step">
+                  {STEPS_WORKED} · {line.text}
+                  {line.failed ? ` · ${line.failed} ${STEPS_FAILED}` : ""}
+                </summary>
+                {row.steps.map((s) => (
+                  <p key={s.id} className="th-reader-step">
+                    {s.title}
+                    {s.status === "denied" ? " (not allowed)" : ""}
+                  </p>
+                ))}
+              </details>
+            );
+          }
+          const item = row.item;
+          return item.kind === "user" ? (
             <p key={item.id} className="th-reader-user">
               <span>{name}</span>
               {item.text}
@@ -211,13 +230,8 @@ function ChatReader({ chat, name, onClose }: { chat: Chat; name: string; onClose
               <span>Thrall</span>
               {item.text}
             </p>
-          ) : item.kind === "step" ? (
-            <p key={item.id} className="th-reader-step">
-              {item.title}
-              {item.status === "denied" ? " (not allowed)" : ""}
-            </p>
-          ) : null,
-        )}
+          ) : null;
+        })}
       </div>
     </div>
   );

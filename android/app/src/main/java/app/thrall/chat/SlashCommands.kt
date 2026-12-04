@@ -47,6 +47,7 @@ object SlashCommands {
         "edit" to "Here, hold your last message and pick Edit and send again.",
         "rewind" to "Here, hold the message and pick Rewind to before this…",
         "expand" to "Here, tap a step to see its details.",
+        "export" to "Here, hold the chat in the chat list and pick Export chat.",
         "quit" to "Here, just close the app.",
     )
 

@@ -28,7 +28,7 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::constants::{
     CAPABILITIES, DEFAULT_SESSION_LIST, MAX_UPLOAD_BYTES, OPEN_NEEDS_DESKTOP, PHONE_APP_FILE_ID,
-    REPLAY_PAGE, SILENCE_CHECK, SKILL_ARGS_HINT,
+    REPLAY_PAGE, RESTORE_STOP_DELAY, SILENCE_CHECK, SKILL_ARGS_HINT,
 };
 use crate::uploads;
 
@@ -744,6 +744,7 @@ impl Connection {
                     }
                     vec![reply(id, Reply::SessionListed { items })]
                 }
+                Request::SessionExport { session } => self.export(id, &session).await?,
                 Request::SessionRename { session, title } => {
                     let title = title.trim();
                     if title.is_empty() {
@@ -1628,6 +1629,11 @@ impl Connection {
                 Request::FileGet { file, offset } => {
                     vec![file_get(id, &self.me(), &file, offset).await]
                 }
+                Request::BackupList {}
+                | Request::BackupMake { .. }
+                | Request::BackupGet { .. }
+                | Request::BackupShow { .. }
+                | Request::BackupRestore { .. } => self.backup(id, &request).await,
                 Request::SettingsGet {} => vec![reply(
                     id,
                     thrall_agent::settings::shown(&self.me(), hub.settings_pending()).await,
@@ -1651,6 +1657,158 @@ impl Connection {
         }
         .await;
         result.unwrap_or_else(|e| vec![error(id, e.code(), e.to_string())])
+    }
+
+    /// `session.export`: the person's chat as Markdown. On the computer Thrall runs on (desktop
+    /// app or terminal) it's also saved in the exports folder, and the desktop app shows it in
+    /// the file manager; elsewhere the app saves the text itself.
+    async fn export(
+        &self,
+        id: &str,
+        session_id: &str,
+    ) -> Result<Vec<ServerFrame>, thrall_agent::AgentError> {
+        let state = self.me();
+        let s = session::get(&state, session_id).await?;
+        let mut events = Vec::new();
+        let mut after = 0;
+        loop {
+            let page = state
+                .store
+                .events_after(&state.user_id, session_id, after, REPLAY_PAGE)
+                .await?;
+            let count = page.len();
+            for stored in page {
+                after = stored.seq;
+                match serde_json::from_str::<Event>(&stored.payload) {
+                    Ok(event) => events.push((stored.at, event)),
+                    Err(e) => tracing::warn!(%e, seq = stored.seq, "skipping unreadable event"),
+                }
+            }
+            if count < REPLAY_PAGE as usize {
+                break;
+            }
+        }
+        let now = now_ms();
+        let text = crate::export::markdown(&s.title, &events, now, crate::export::local_time);
+        let name = crate::export::file_name(&s.title, now);
+        let here =
+            self.peer == Peer::Local && matches!(self.kind, ClientKind::Desktop | ClientKind::Tui);
+        let mut path = None;
+        if here && let Some(home) = state.data_dir.as_deref() {
+            let folder = thrall_core::Paths::exports_folder(home, &state.config.folders.exports);
+            match crate::export::save(&folder, &name, &text) {
+                Ok(saved) => {
+                    tracing::info!(file = %saved.display(), "exported a chat");
+                    if self.kind == ClientKind::Desktop {
+                        let _ = self.shared.open_asked.send(OpenAsk {
+                            person: self.person.id.clone(),
+                            path: saved.to_string_lossy().into_owned(),
+                            reveal: true,
+                        });
+                    }
+                    path = Some(saved.to_string_lossy().into_owned());
+                }
+                Err(why) => return Ok(vec![error(id, ErrorCode::Invalid, why)]),
+            }
+        }
+        Ok(vec![reply(id, Reply::SessionExported { name, text, path })])
+    }
+
+    /// `backup.*` (owner only, checked before this): make, list, fetch, show and put back backups.
+    async fn backup(&self, id: &str, request: &Request) -> Vec<ServerFrame> {
+        let Some(home) = self.me().data_dir.clone() else {
+            return vec![error(
+                id,
+                ErrorCode::Invalid,
+                "This Thrall has no data folder.",
+            )];
+        };
+        let folder = crate::backup::folder(&home);
+        let listed = || {
+            let p = crate::backup::progress();
+            reply(
+                id,
+                Reply::BackupListed {
+                    folder: folder.to_string_lossy().into_owned(),
+                    items: crate::backup::list(&folder),
+                    making: p.making,
+                    made: p.made,
+                    failed: p.failed,
+                },
+            )
+        };
+        match request {
+            Request::BackupList {} => vec![listed()],
+            Request::BackupMake { keys } => {
+                tracing::info!(keys, "making a backup");
+                match crate::backup::start(home.clone(), folder.clone(), *keys) {
+                    Ok(()) => vec![listed()],
+                    Err(why) => vec![error(id, ErrorCode::Invalid, why)],
+                }
+            }
+            Request::BackupGet { name, offset } => {
+                let read = match crate::backup::find(&folder, name) {
+                    Ok(path) => crate::step_files::read(&path, *offset).await,
+                    Err(why) => Err(why),
+                };
+                match read {
+                    Ok((file_name, offset, size, bytes)) => vec![reply(
+                        id,
+                        Reply::FilePart {
+                            file: name.clone(),
+                            name: file_name,
+                            offset,
+                            size,
+                            data: BASE64.encode(bytes),
+                        },
+                    )],
+                    Err(why) => vec![error(id, ErrorCode::NotFound, why)],
+                }
+            }
+            Request::BackupShow { name } => {
+                if self.kind != ClientKind::Desktop || self.peer != Peer::Local {
+                    return vec![error(id, ErrorCode::Invalid, OPEN_NEEDS_DESKTOP)];
+                }
+                let (path, reveal) = if name.is_empty() {
+                    let _ = std::fs::create_dir_all(&folder);
+                    (folder.clone(), false)
+                } else {
+                    match crate::backup::find(&folder, name) {
+                        Ok(path) => (path, true),
+                        Err(why) => return vec![error(id, ErrorCode::NotFound, why)],
+                    }
+                };
+                let ask = OpenAsk {
+                    person: self.person.id.clone(),
+                    path: path.to_string_lossy().into_owned(),
+                    reveal,
+                };
+                if self.shared.open_asked.send(ask).is_ok() {
+                    vec![reply(id, Reply::Ack {})]
+                } else {
+                    vec![error(id, ErrorCode::Invalid, OPEN_NEEDS_DESKTOP)]
+                }
+            }
+            Request::BackupRestore { name } => {
+                let staged = match crate::backup::find(&folder, name) {
+                    Ok(path) => crate::backup::stage(&home, &path).await,
+                    Err(why) => Err(why),
+                };
+                match staged {
+                    Ok(()) => {
+                        tracing::info!(backup = %name, "putting a backup back: stopping to swap it in");
+                        let shared = self.shared.clone();
+                        tokio::spawn(async move {
+                            tokio::time::sleep(RESTORE_STOP_DELAY).await;
+                            shared.stop.notify_one();
+                        });
+                        vec![reply(id, Reply::Ack {})]
+                    }
+                    Err(why) => vec![error(id, ErrorCode::Invalid, why)],
+                }
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// `file.put`: start an upload, or add a piece to one this connection started.
@@ -1918,6 +2076,11 @@ fn owner_only(request: &Request) -> bool {
         | Request::PeopleChats { .. }
         | Request::PeopleChat { .. }
         | Request::SigninCreate { .. }
+        | Request::BackupList {}
+        | Request::BackupMake { .. }
+        | Request::BackupGet { .. }
+        | Request::BackupShow { .. }
+        | Request::BackupRestore { .. }
         | Request::SafetySet { .. } => true,
         Request::CommandRun { name, args, .. } => {
             let first = args.split_whitespace().next().unwrap_or_default();

@@ -45,10 +45,10 @@ use crate::constants::{
     SPLIT_EDIT_REMINDER, SPLIT_EDIT_WINDOW_STEPS, STEP_TAG, STEP_TAG_CHANGED,
     STEP_TAG_CHANGED_NO_LIMIT, STEP_TAG_EVERY, STEP_TAG_FIRST, STEP_TAG_FIRST_NO_LIMIT,
     STEP_TAG_NO_LIMIT, STEPS_STOPPED_NOTICE, STEPS_WARNING_NUDGE, STEPS_WARNING_PERCENT,
-    SUMMARY_PREFIX, SUMMARY_PREFIX_OLD, SYSTEM_PROMPT, TITLE_MAX_TOKENS, TITLE_MAX_WORDS,
-    TITLE_PROMPT, TITLE_SOURCE_MAX_CHARS, TOOL_ERROR_PREFIX, TRANSCRIBE_MAX_TOKENS,
-    TRANSCRIBE_PROMPT, TRANSCRIPT_MAX_CHARS, UNTRACKED_START_REMINDER, VISION_MAX_TOKENS,
-    VISION_MODEL_HINT, VISION_PROMPT, VISION_TOOL, role, turn_status,
+    STOPPED_BY_PERSON_NOTE, SUMMARY_PREFIX, SUMMARY_PREFIX_OLD, SYSTEM_PROMPT, TITLE_MAX_TOKENS,
+    TITLE_MAX_WORDS, TITLE_PROMPT, TITLE_SOURCE_MAX_CHARS, TOOL_ERROR_PREFIX,
+    TRANSCRIBE_MAX_TOKENS, TRANSCRIBE_PROMPT, TRANSCRIPT_MAX_CHARS, UNTRACKED_START_REMINDER,
+    VISION_MAX_TOKENS, VISION_MODEL_HINT, VISION_PROMPT, VISION_TOOL, role, turn_status,
 };
 use crate::error::AgentError;
 use crate::hooks;
@@ -801,6 +801,8 @@ async fn run_turn(
     let mut reply = String::new();
     let mut failure: Option<LlmError> = None;
     let mut interrupted = false;
+    // What Thrall had said when the person stopped it (kept, with a note that they stopped it).
+    let mut cut_off = String::new();
     // An empty final reply is sent back once for a summary.
     let mut asked_for_reply = false;
     // Set once a reply is cut off before saying anything: the model then thinks less.
@@ -947,21 +949,8 @@ async fn run_turn(
             break;
         }
         if outcome.interrupted {
-            // Keep what was said before the interruption, so the next turn knows.
-            if !outcome.text.is_empty() {
-                emitter
-                    .save_message(
-                        role::ASSISTANT,
-                        StoredContent {
-                            text: outcome.text,
-                            tool_calls: Vec::new(),
-                            tool_call_id: None,
-                            files: Vec::new(),
-                        },
-                        None,
-                    )
-                    .await?;
-            }
+            // Kept with the note below, so the next turn knows what was said before the stop.
+            cut_off = outcome.text;
             interrupted = true;
             break;
         }
@@ -1209,6 +1198,24 @@ async fn run_turn(
             .await?;
         TurnStatus::Failed
     } else if interrupted {
+        // The model must know the person stopped it, or it says it stopped by itself.
+        let text = if cut_off.trim().is_empty() {
+            STOPPED_BY_PERSON_NOTE.to_owned()
+        } else {
+            format!("{cut_off}\n\n{STOPPED_BY_PERSON_NOTE}")
+        };
+        emitter
+            .save_message(
+                role::ASSISTANT,
+                StoredContent {
+                    text,
+                    tool_calls: Vec::new(),
+                    tool_call_id: None,
+                    files: Vec::new(),
+                },
+                None,
+            )
+            .await?;
         emitter
             .emit(Event::Notice {
                 level: NoticeLevel::Info,

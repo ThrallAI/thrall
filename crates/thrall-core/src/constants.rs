@@ -37,6 +37,9 @@ pub const MAX_HELPERS_AT_ONCE: u32 = 8;
 /// helper_cost_limit_cents` says otherwise (0: no limit).
 pub const DEFAULT_HELPER_COST_LIMIT_CENTS: u32 = 100;
 
+/// The `unfiltered` helper's model, unless `[agent] unfiltered_model` says otherwise.
+pub const DEFAULT_UNFILTERED_MODEL: &str = "direct/abliteration/abliterated-model-large-flash";
+
 /// Below this much OpenRouter credit, in US cents, Thrall warns once after a turn, unless
 /// `[provider] low_balance_warn_cents` says otherwise (0: never).
 pub const DEFAULT_LOW_BALANCE_WARN_CENTS: u32 = 100;
@@ -112,6 +115,19 @@ pub const LOCAL_USER_ID: &str = "u_local";
 
 /// Display name of the single user in local mode.
 pub const LOCAL_USER_NAME: &str = "You";
+
+/// Backups go in this folder inside Documents (`Documents\Thrall Backups`).
+pub const BACKUPS_DIR_NAME: &str = "Thrall Backups";
+
+/// Backups go here, inside the data folder, on a computer with no Documents folder.
+pub const BACKUPS_FALLBACK_DIR: &str = "backups";
+
+/// Exported chats go in this folder inside Documents (`Documents\Thrall Exports`) unless
+/// `folders.exports` names another.
+pub const EXPORTS_DIR_NAME: &str = "Thrall Exports";
+
+/// Exported chats go here, inside the data folder, on a computer with no Documents folder.
+pub const EXPORTS_FALLBACK_DIR: &str = "exports";
 
 /// Under the data folder: each person's own folder (`people/<id>`) for everyone but the owner,
 /// whose things stay in the data folder itself.
@@ -279,6 +295,7 @@ pub const EDITABLE_SETTINGS: &[&str] = &[
     "agent.helper_cost_limit_cents",
     "agent.max_steps",
     "agent.full_auto_max_steps",
+    "agent.unfiltered_model",
     "agent.helper_model",
     "memory.remember_conversations",
     "memory.context_limit_tokens",
@@ -305,6 +322,7 @@ pub const EDITABLE_SETTINGS: &[&str] = &[
     "remote.address",
     "remote.pcs",
     "folders.new_in",
+    "folders.exports",
     "logging.level",
 ];
 

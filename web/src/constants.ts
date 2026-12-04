@@ -85,6 +85,7 @@ export const HOME_GREETING = "What's on your mind?";
 /** Commands this app handles itself; the engine's come from `command.list`. */
 export const CLIENT_COMMANDS: ReadonlyArray<{ name: string; summary: string }> = [
   { name: "new", summary: "Start a new session" },
+  { name: "export", summary: "Save this chat as a Markdown file" },
 ];
 
 /** Commands only the terminal app runs, and where this app has the same thing (`/new` is ours). */
@@ -291,6 +292,7 @@ export const SUPPLIERS: readonly Supplier[] = [
   { id: "anthropic", name: "Anthropic", prefix: "direct/anthropic/", key: "anthropic", about: "Anthropic's models directly, with your own Anthropic key" },
   { id: "google", name: "Google", prefix: "direct/google/", key: "google", about: "Gemini models directly, with your own Google AI key" },
   { id: "elevenlabs", name: "ElevenLabs", prefix: "direct/elevenlabs/", key: "elevenlabs", about: "Natural voices; the voice is an ElevenLabs voice id" },
+  { id: "abliteration", name: "Abliteration", prefix: "direct/abliteration/", key: "abliteration", about: "Open models with their refusals taken out, for the unfiltered helper (text only, owner only)" },
   { id: "local", name: "This computer (local)", prefix: "local/", about: "Ollama or LM Studio: free, and nothing leaves your network" },
   { id: "program", name: "Programs on this computer", prefix: "program/", about: "whisper.cpp, Piper or a Stable Diffusion web UI you've installed: free" },
   { id: "fal", name: "fal.ai", prefix: "", key: "fal", about: "Makes videos" },
@@ -298,7 +300,8 @@ export const SUPPLIERS: readonly Supplier[] = [
 
 /** Thrall's jobs, the setting holding each one's model, and the suppliers that can do it. */
 export const JOBS: ReadonlyArray<{ key: string; label: string; suppliers: readonly string[] }> = [
-  { key: "provider.model", label: "Chat", suppliers: ["openrouter", "chatgpt", "openai", "anthropic", "google", "local"] },
+  { key: "provider.model", label: "Chat", suppliers: ["openrouter", "chatgpt", "openai", "anthropic", "google", "abliteration", "local"] },
+  { key: "agent.unfiltered_model", label: "Unfiltered helper", suppliers: ["abliteration"] },
   { key: "agent.helper_model", label: "Reading helpers", suppliers: ["openrouter", "chatgpt", "openai", "anthropic", "google", "local"] },
   { key: "provider.vision_model", label: "Reads pictures", suppliers: ["openrouter", "openai", "anthropic", "google", "local"] },
   { key: "provider.image_model", label: "Makes pictures", suppliers: ["openrouter", "program"] },
@@ -353,5 +356,24 @@ export const NEAR_TOP_PX = 600;
 /** Pictures, recordings and videos kept loaded at once; the oldest are let go after that. */
 export const KEPT_FILES = 40;
 
+/** How often Settings asks whether a backup being made is done. */
+export const BACKUP_POLL_MS = 2000;
+
+/** How long putting a backup back may take to check and unpack before it's given up on. */
+export const RESTORE_TIMEOUT_MS = 10 * 60 * 1000;
+
 /** What the person types to turn Unleashed on (the engine checks it too). */
 export const UNLEASH_WORD = "UNLEASH";
+
+/** A folded run of Thrall's steps: its line while working, and when it's done. */
+export const STEPS_WORKING = "Working…";
+export const STEPS_WORKED = "Worked";
+export const STEPS_FAILED = "failed";
+
+/** Exporting a chat as a Markdown document (sidebar menu and command palette). */
+export const EXPORT_CHAT = "Export chat";
+export const EXPORT_HINT = "Save this chat as a Markdown file";
+export const EXPORT_SAVED = "Chat exported to";
+export const EXPORT_DOWNLOADED = "Chat downloaded:";
+export const EXPORT_MIME = "text/markdown;charset=utf-8";
+export const EXPORT_NOTHING = "Send a message first; there's no chat to export yet.";

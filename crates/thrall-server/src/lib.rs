@@ -5,11 +5,13 @@
 //! ([`remote`]), on its own listener, only while remote access is on.
 
 pub mod app_release;
+pub mod backup;
 pub mod companion_bridge;
 pub mod companion_client;
 pub mod connection;
 pub mod constants;
 pub mod error;
+pub mod export;
 pub mod folders;
 pub mod people;
 pub mod remote;

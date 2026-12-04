@@ -7,6 +7,33 @@ number (0.2.0) and a fix-only release bumps the last (0.1.1).
 
 ## [Unreleased]
 
+Phone app 0.5.2: Unleashed (the red bar and Chain him), folded steps, chat export and backups
+come to the phone, with the empty-reply fix from 0.4.0.
+
+### Added
+
+- **Export a chat** as a Markdown file: the sidebar menu, the command palette or `/export`. On
+  the computer it's saved in `Documents\Thrall Exports` (Settings → Thrall's folders changes
+  where); the phone saves a copy.
+- **Backups** (Settings → Backups, owner only): one zip of your chats, memory, skills, people,
+  attached files and settings, made in the background. Save one to another device, show it in
+  its folder, or put it back: what's there now is kept in a `before-restore` folder first. Keys
+  are left out unless you ask for them; AI keys never go in.
+- A run of Thrall's steps folds into one line ("Working…", then "Worked · 12 steps"); a tap opens
+  the list. Pictures and file cards stay in sight. On the phone the chat keeps up as it works.
+- The living mark moves with what Thrall is doing, in the app, the tray and on the phone.
+- On the phone: Unleashed's red bar with **Chain him**, switching it in Settings, and the Helpers
+  and Steps settings.
+- An **unfiltered** helper for the owner, offered only once its provider's key is stored. It has
+  no tools: it only writes, and Thrall acts on what comes back.
+
+### Changed
+
+- A reply saying something was opened on your screen, when no step showed anything, is put back
+  to Thrall to correct, once.
+- Installing from a folder on this computer (`pip install -e .`, `cargo install --path .`) is an
+  everyday install, not an unofficial one.
+
 ## [0.4.0] - 2026-12-04
 
 A notebook Thrall keeps (yours, and one the household shares), skills and whole skill packs added

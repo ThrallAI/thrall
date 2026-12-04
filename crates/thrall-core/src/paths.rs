@@ -74,6 +74,34 @@ impl Paths {
         pick_work_folder(documents.as_deref(), Self::user_home().as_deref(), &synced)
     }
 
+    /// Where backups go: `Documents\Thrall Backups` (outside the data folder, so it survives a
+    /// reinstall and is easy to copy to another PC), or `backups` in the data folder `home` when
+    /// there's no Documents folder. Not created here.
+    pub fn backups_folder(home: &Path) -> PathBuf {
+        directories::UserDirs::new()
+            .and_then(|d| d.document_dir().map(Path::to_path_buf))
+            .map_or_else(
+                || home.join(crate::constants::BACKUPS_FALLBACK_DIR),
+                |docs| docs.join(crate::constants::BACKUPS_DIR_NAME),
+            )
+    }
+
+    /// Where exported chats go: the `folders.exports` setting (`set`) when there is one, else
+    /// `Documents\Thrall Exports`, or `exports` in the data folder `home` when there's no
+    /// Documents folder. Not created here.
+    pub fn exports_folder(home: &Path, set: &str) -> PathBuf {
+        let set = set.trim();
+        if !set.is_empty() {
+            return PathBuf::from(set);
+        }
+        directories::UserDirs::new()
+            .and_then(|d| d.document_dir().map(Path::to_path_buf))
+            .map_or_else(
+                || home.join(crate::constants::EXPORTS_FALLBACK_DIR),
+                |docs| docs.join(crate::constants::EXPORTS_DIR_NAME),
+            )
+    }
+
     /// Thrall's working folder: the `folders.new_in` setting (`set`) when there is one, else
     /// [`Paths::default_work_folder`]. Not created here.
     pub fn work_folder(set: &str) -> Option<PathBuf> {

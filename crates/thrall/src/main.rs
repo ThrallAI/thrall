@@ -2,6 +2,7 @@
 //! `thrall engine`, `thrall open`, `thrall key`, `thrall sessions` and `thrall paths`.
 
 mod attach;
+mod backup;
 mod cli;
 mod companion;
 mod constants;
@@ -42,6 +43,13 @@ async fn main() -> ExitCode {
 async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
     let paths = Paths::resolve(std::env::var_os(HOME_ENV_VAR).map(PathBuf::from))?;
     paths.ensure_dirs()?;
+    // A backup being put back is swapped in before the engine reads anything (the engine that
+    // got it ready has stopped; the desktop app starts this one).
+    if matches!(cli.command, Some(Command::Engine(_)))
+        && let Err(why) = thrall_server::backup::apply_pending(&paths.home)
+    {
+        eprintln!("Couldn't put the backup back: {why}");
+    }
     let config = Config::load_or_create(&paths.config_file)?;
     let _log_guard = logging::init(&paths, &config)?;
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "thrall started");
@@ -100,6 +108,8 @@ async fn dispatch(cli: Cli) -> anyhow::Result<ExitCode> {
         }) => companion::join(&paths, address, find, machine).await,
         Some(Command::Runner) => companion::runner(&paths, &config.folders.new_in).await,
         Some(Command::Leave) => companion::leave(&paths).await,
+        Some(Command::Backup { keys }) => backup::make(&paths, keys).await,
+        Some(Command::Restore { backup: which }) => backup::restore(&paths, which).await,
         Some(Command::RemoveEverything) => remove::run(&paths, &config).await,
         Some(Command::Paths) => {
             println!("{} {}", constants::APP_NAME, env!("CARGO_PKG_VERSION"));

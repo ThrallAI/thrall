@@ -54,6 +54,8 @@ class SessionActions(
     val onRenameGroup: (String, String) -> Unit = { _, _ -> },
     /** Delete a group; its chats stay. */
     val onDeleteGroup: (String) -> Unit = {},
+    /** Save the chat as a Markdown file in the phone's Downloads/Thrall. */
+    val onExport: (String) -> Unit = {},
 )
 
 /** The ⋮ menu's phone settings: app lock, and the app's own updates. */
@@ -502,6 +504,7 @@ private fun SessionRow(
                 text = { Text(if (archived) "Bring back" else "Archive") },
                 onClick = { menu = false; actions.onArchive(s.session, !archived) },
             )
+            DropdownMenuItem(text = { Text("Export chat") }, onClick = { menu = false; actions.onExport(s.session) })
             DropdownMenuItem(text = { Text("Delete…", color = t.danger) }, onClick = { menu = false; onDelete() })
         }
     }

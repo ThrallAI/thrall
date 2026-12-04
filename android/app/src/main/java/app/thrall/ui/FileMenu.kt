@@ -77,5 +77,24 @@ fun saveToPhone(context: Context, file: File, name: String): String {
     }
 }
 
+/** [text] saved as [name] in the phone's Downloads\Thrall folder; says where, or why not. */
+fun saveTextToPhone(context: Context, name: String, text: String): String {
+    val values = ContentValues().apply {
+        put(MediaStore.Downloads.DISPLAY_NAME, Downloads.safe(name))
+        put(MediaStore.Downloads.MIME_TYPE, mimeOf(name))
+        put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$SAVE_FOLDER")
+    }
+    val resolver = context.contentResolver
+    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        ?: return "Couldn't save $name to the phone."
+    return try {
+        resolver.openOutputStream(uri).use { out -> (out ?: error("no output")).write(text.toByteArray()) }
+        "Saved to Downloads/$SAVE_FOLDER/$name"
+    } catch (e: Exception) {
+        resolver.delete(uri, null, null)
+        "Couldn't save $name to the phone: ${e.message}"
+    }
+}
+
 /** The folder in the phone's Downloads that saved files go in. */
 private const val SAVE_FOLDER = "Thrall"

@@ -149,3 +149,7 @@ pub const JOIN_CODE_JS: &str = "thrallJoinCode";
 /// The loading page's function that offers joining again (the Thrall this PC joined doesn't let
 /// it in any more).
 pub const REJOIN_JS: &str = "thrallRejoin";
+
+/// How far Thrall's helmet is lifted in the tray's circle, so the shoulders fit (as the web
+/// app's glyph).
+pub const HELMET_LIFT: f32 = 0.07;

@@ -199,7 +199,8 @@ class ChatModel {
             }
             is Event.Notice -> note(event.text, event.level == "warning")
             is Event.Error -> note(event.message, warning = true)
-            is Event.ReasoningDelta, is Event.AgentCompleted, Event.Unknown -> Unit
+            // Unleashed is shown from who's signed in (the connection keeps it), not the chat.
+            is Event.ReasoningDelta, is Event.AgentCompleted, is Event.SafetyChanged, Event.Unknown -> Unit
         }
     }
 

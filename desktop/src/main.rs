@@ -71,6 +71,8 @@ struct Shared {
     update_offered: Mutex<Option<String>>,
     /// An update is downloading or installing: the engine isn't started again meanwhile.
     updating: AtomicBool,
+    /// Unleashed is on: the tray shows Thrall's helmet.
+    unleashed: AtomicBool,
     /// The app's own loading page, to go back to when a companion PC has to join again.
     loading_page: Mutex<Option<tauri::Url>>,
 }
@@ -422,8 +424,12 @@ fn in_front(app: &AppHandle) -> bool {
         .is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))
 }
 
-fn icon(activity: Activity, t: f32) -> Image<'static> {
-    Image::new_owned(mark::frame(activity, t, TRAY_PX), TRAY_PX, TRAY_PX)
+fn icon(activity: Activity, t: f32, unleashed: bool) -> Image<'static> {
+    Image::new_owned(
+        mark::frame_as(activity, t, TRAY_PX, unleashed),
+        TRAY_PX,
+        TRAY_PX,
+    )
 }
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
@@ -458,7 +464,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         ],
     )?;
     TrayIconBuilder::with_id(TRAY_ID)
-        .icon(icon(Activity::Idle, 0.0))
+        .icon(icon(Activity::Idle, 0.0, false))
         .tooltip("Thrall · Starting")
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -662,6 +668,9 @@ async fn run_engine(app: AppHandle) {
                 if let Ok(mut e) = app.state::<Shared>().engine.lock() {
                     *e = Some(conn.sender());
                 }
+                app.state::<Shared>()
+                    .unleashed
+                    .store(conn.unleashed, Ordering::SeqCst);
                 // Signed in with a one-time link: the page itself carries no token.
                 let page = format!("{}{DESKTOP_QUERY}", conn.web_url);
                 let page = match &conn.signin {
@@ -695,6 +704,15 @@ async fn run_engine(app: AppHandle) {
                         && matches!(frame.event, Event::UpdateRequested {})
                     {
                         tauri::async_runtime::spawn(update::install(app.clone()));
+                        continue;
+                    }
+                    // Unleashed switched on or off: the tray redraws as the helmet or the T.
+                    if let Incoming::Event(frame) = &msg
+                        && let Event::SafetyChanged { unleashed } = frame.event
+                    {
+                        app.state::<Shared>()
+                            .unleashed
+                            .store(unleashed, Ordering::SeqCst);
                         continue;
                     }
                     // Open on a file card: the engine found the file from the step that wrote it.
@@ -784,6 +802,7 @@ async fn animate_tray(app: AppHandle) {
     let mut current = Activity::Idle;
     let mut since = Instant::now();
     let mut first = true;
+    let mut was_unleashed = false;
     loop {
         tick.tick().await;
         let now = Instant::now();
@@ -791,7 +810,9 @@ async fn animate_tray(app: AppHandle) {
             Ok(mut w) => w.shown(now, DONE_HOLD),
             Err(_) => continue,
         };
-        let changed = shown != current || first;
+        let unleashed = app.state::<Shared>().unleashed.load(Ordering::SeqCst);
+        let changed = shown != current || first || unleashed != was_unleashed;
+        was_unleashed = unleashed;
         if changed {
             current = shown;
             since = now;
@@ -802,7 +823,7 @@ async fn animate_tray(app: AppHandle) {
         }
         if let Some(tray) = app.tray_by_id(TRAY_ID) {
             let t = now.duration_since(since).as_secs_f32();
-            let _ = tray.set_icon(Some(icon(current, t)));
+            let _ = tray.set_icon(Some(icon(current, t, unleashed)));
             if changed {
                 let _ = tray.set_tooltip(Some(format!("Thrall · {}", current.label())));
             }

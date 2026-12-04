@@ -20,6 +20,9 @@ sealed interface FileSource {
     data class Upload(val file: String, override val name: String) : FileSource
 
     data class Step(val session: String, val step: String, val index: Int, override val name: String) : FileSource
+
+    /** A backup in the computer's backups folder, by its name. */
+    data class Backup(override val name: String) : FileSource
 }
 
 /**
@@ -66,6 +69,11 @@ class Downloads(private val cache: File, private val connection: Connection) {
                     ?: throw RequestFailed("Thrall sent something else instead of the file.")
                 Triple(r.offset, r.size, r.data)
             }
+            is FileSource.Backup -> {
+                val r = connection.request(Request.BackupGet(source.name, offset)) as? Reply.FilePart
+                    ?: throw RequestFailed("Thrall sent something else instead of the backup.")
+                Triple(r.offset, r.size, r.data)
+            }
         }
 
     /** Where a source's copy lives: one folder per session or upload, the file's own name inside. */
@@ -73,12 +81,14 @@ class Downloads(private val cache: File, private val connection: Connection) {
         is FileSource.Folder -> File(File(cache, FOLDERS_DIR + "/" + safe(source.session)), safePath(source.path))
         is FileSource.Upload -> File(File(cache, UPLOADS_DIR + "/" + safe(source.file)), safe(source.name))
         is FileSource.Step -> File(File(cache, STEPS_DIR + "/" + safe(source.step) + "/" + source.index), safe(source.name))
+        is FileSource.Backup -> File(File(cache, BACKUPS_DIR), safe(source.name))
     }
 
     companion object {
         const val FOLDERS_DIR = "files/sessions"
         const val UPLOADS_DIR = "files/uploads"
         const val STEPS_DIR = "files/steps"
+        const val BACKUPS_DIR = "files/backups"
         private const val PART_SUFFIX = ".part"
 
         /** One path part, safe as a file name on the phone. */

@@ -84,6 +84,8 @@ pub(crate) async fn run_step(
     } else {
         serde_json::from_str(&call.arguments).unwrap_or(Value::Null)
     };
+    // A command that opens something on the screen backs a reply saying so (claim check).
+    let command = arg_str(&args, "command").to_owned();
     let tool = state.tool(&call.name).cloned();
     let title = match &tool {
         Some(t) => t.title(&args),
@@ -542,6 +544,10 @@ pub(crate) async fn run_step(
     // Looking at a picture (a preview of what was made) is checking it.
     if output.ok && call.name == VIEW_IMAGE {
         track.checked();
+    }
+    // Something put in front of the person backs a reply saying it's on their screen.
+    if output.ok && crate::checks::shows(&call.name, &command, !output.saved.is_empty()) {
+        track.shown = true;
     }
     let status = status.unwrap_or(if output.ok {
         StepStatus::Ok

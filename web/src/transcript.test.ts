@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CLIENT_LABELS } from "./constants";
 import type { EventFrame } from "./protocol";
 import type { Session as SessionInfo } from "./types";
-import { apply, emptyView, markForgotten, openedView, shownActivity, type View } from "./transcript";
+import { apply, emptyView, markForgotten, openedView, rows, shownActivity, stepsLine, type Item, type StepItem, type View } from "./transcript";
 
 let seq = 0;
 function ev(body: Record<string, unknown>, stored = true): EventFrame {
@@ -343,5 +343,36 @@ describe("apply", () => {
     const v = { ...emptyView(), activity: "done" as const, activityAt: 1000 };
     expect(shownActivity(v, 1500, 1600)).toBe("done");
     expect(shownActivity(v, 3000, 1600)).toBe("idle");
+  });
+});
+
+describe("folded steps", () => {
+  function step(id: string, status: StepItem["status"], helper: string | null = null): StepItem {
+    return { kind: "step", id, title: `Step ${id}`, tool: "shell", status, summary: "", output: "", diff: null, files: [], saved: [], helper };
+  }
+  const say = (id: string): Item => ({ kind: "assistant", id, text: "x", streaming: false, thinking: false });
+
+  it("folds steps side by side into one block, keeping messages between them", () => {
+    const r = rows([say("m1"), step("a", "ok"), step("b", "ok"), step("h", "ok", "b"), say("m2"), step("c", null)]);
+    expect(r.map((x) => (x.kind === "steps" ? `steps:${x.id}:${x.steps.length}` : x.item.id))).toEqual([
+      "m1",
+      "steps:a:3",
+      "m2",
+      "steps:c:1",
+    ]);
+  });
+
+  it("keeps a block's id while more steps join", () => {
+    const first = rows([step("a", "ok")]);
+    const later = rows([step("a", "ok"), step("b", null)]);
+    expect(first[0]?.kind === "steps" && first[0].id).toBe("a");
+    expect(later[0]?.kind === "steps" && later[0].id).toBe("a");
+  });
+
+  it("shows the latest step while working and a count when done", () => {
+    expect(stepsLine([step("a", "ok"), step("b", null)], false)).toEqual({ working: true, text: "Step b", failed: 0 });
+    expect(stepsLine([step("a", "ok"), step("b", "error")], false)).toEqual({ working: false, text: "2 steps", failed: 1 });
+    expect(stepsLine([step("a", "ok")], false).text).toBe("1 step");
+    expect(stepsLine([step("a", "ok")], true)).toEqual({ working: true, text: "Step a", failed: 0 });
   });
 });

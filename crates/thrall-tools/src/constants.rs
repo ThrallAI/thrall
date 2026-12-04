@@ -471,6 +471,10 @@ pub const SHELL_CAREFUL: &[&str] = &[
     "npm i ",
     "msiexec",
     "add-appxpackage",
+    "yarn add",
+    "pnpm add",
+    "bun add",
+    "uv add",
     "git push",
 ];
 
