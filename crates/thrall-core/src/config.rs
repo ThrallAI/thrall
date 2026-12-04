@@ -87,6 +87,8 @@ pub struct FoldersConfig {
     /// Where a new folder goes unless another is picked (a full path); empty: Thrall's own folder
     /// (`Documents\Thrall`).
     pub new_in: String,
+    /// Where exported chats are saved (a full path); empty: `Documents\Thrall Exports`.
+    pub exports: String,
 }
 
 /// `[desktop]`: the desktop app.
@@ -474,6 +476,8 @@ pub struct AgentConfig {
     pub max_steps: u32,
     /// Most steps in one turn in Full auto (`MIN_MAX_STEPS` to `MAX_MAX_STEPS`; 0: no limit).
     pub full_auto_max_steps: u32,
+    /// The `unfiltered` helper's model (offered only to the owner, with an Abliteration key).
+    pub unfiltered_model: String,
     /// The model reading and summing-up helpers use (researcher, explorer, summariser, and any
     /// with `light: yes`); empty: Thrall's model.
     pub helper_model: String,
@@ -523,6 +527,7 @@ impl Default for AgentConfig {
             helper_cost_limit_cents: crate::constants::DEFAULT_HELPER_COST_LIMIT_CENTS,
             max_steps: crate::constants::DEFAULT_MAX_STEPS,
             full_auto_max_steps: crate::constants::DEFAULT_FULL_AUTO_MAX_STEPS,
+            unfiltered_model: crate::constants::DEFAULT_UNFILTERED_MODEL.to_owned(),
             helper_model: String::new(),
         }
     }
@@ -824,6 +829,13 @@ fn changed(
                 .to_owned(),
         ));
     }
+    let exports = config.folders.exports.trim();
+    if !exports.is_empty() && !Path::new(exports).is_absolute() {
+        return Err(bad(
+            "exported chats go in a full path, like C:\\Users\\you\\Downloads (or leave it empty)"
+                .to_owned(),
+        ));
+    }
     if h.every_minutes < HEARTBEAT_MIN_MINUTES {
         return Err(bad(format!(
             "check-ins can be at most every {HEARTBEAT_MIN_MINUTES} minutes"
@@ -972,6 +984,94 @@ pub fn set_unleashed(path: &Path, on: bool) -> Result<(), CoreError> {
     let tmp = path.with_extension("toml.tmp");
     std::fs::write(&tmp, text).map_err(io_err)?;
     std::fs::rename(&tmp, path).map_err(io_err)
+}
+
+/// The config file's text with the keys MCP servers carry (their `env` values, and `headers`
+/// values that aren't `keychain:` references) blanked, for a backup made without keys. Comments
+/// and everything else stay as they are. Text that doesn't parse comes back as `None`.
+pub fn without_secrets(text: &str) -> Option<String> {
+    let mut doc: toml_edit::DocumentMut = text.parse().ok()?;
+    let Some(servers) = doc
+        .get_mut("mcp")
+        .and_then(|m| m.get_mut("servers"))
+        .and_then(toml_edit::Item::as_table_like_mut)
+    else {
+        return Some(doc.to_string());
+    };
+    for (_, server) in servers.iter_mut() {
+        let Some(server) = server.as_table_like_mut() else {
+            continue;
+        };
+        for field in ["env", "headers"] {
+            let Some(values) = server
+                .get_mut(field)
+                .and_then(toml_edit::Item::as_table_like_mut)
+            else {
+                continue;
+            };
+            for (_, v) in values.iter_mut() {
+                let kept = v
+                    .as_str()
+                    .is_some_and(|s| s.starts_with(crate::constants::KEYCHAIN_REF_PREFIX));
+                if !kept {
+                    *v = toml_edit::value("");
+                }
+            }
+        }
+    }
+    Some(doc.to_string())
+}
+
+/// A config from a backup made without keys (`backup`), with each blank MCP `env`/`headers` value
+/// filled from the config here now (`current`) where the same server has the same key: putting a
+/// backup back on the same PC keeps the keys that are there. `None` when `backup` doesn't parse.
+pub fn with_secrets_from(backup: &str, current: &str) -> Option<String> {
+    let mut doc: toml_edit::DocumentMut = backup.parse().ok()?;
+    let Ok(now) = current.parse::<toml_edit::DocumentMut>() else {
+        return Some(doc.to_string());
+    };
+    let servers_now = now
+        .get("mcp")
+        .and_then(|m| m.get("servers"))
+        .and_then(toml_edit::Item::as_table_like);
+    let Some((servers, servers_now)) = doc
+        .get_mut("mcp")
+        .and_then(|m| m.get_mut("servers"))
+        .and_then(toml_edit::Item::as_table_like_mut)
+        .zip(servers_now)
+    else {
+        return Some(doc.to_string());
+    };
+    for (name, server) in servers.iter_mut() {
+        let (Some(server), Some(server_now)) = (
+            server.as_table_like_mut(),
+            servers_now
+                .get(&name)
+                .and_then(toml_edit::Item::as_table_like),
+        ) else {
+            continue;
+        };
+        for field in ["env", "headers"] {
+            let (Some(values), Some(values_now)) = (
+                server
+                    .get_mut(field)
+                    .and_then(toml_edit::Item::as_table_like_mut),
+                server_now
+                    .get(field)
+                    .and_then(toml_edit::Item::as_table_like),
+            ) else {
+                continue;
+            };
+            for (key, v) in values.iter_mut() {
+                if v.as_str().is_some_and(str::is_empty)
+                    && let Some(kept) = values_now.get(&key).and_then(toml_edit::Item::as_str)
+                {
+                    *v = toml_edit::value(kept);
+                }
+            }
+        }
+    }
+    Some(doc.to_string())
 }
 
 #[cfg(test)]

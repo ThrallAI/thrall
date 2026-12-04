@@ -473,6 +473,33 @@ export function apply(view: View, frame: EventFrame, by: string, labels: Record<
   return v;
 }
 
+export type StepItem = Item & { kind: "step" };
+
+/** What the chat draws: items, with each run of steps side by side folded into one block. */
+export type Row = { kind: "item"; item: Item } | { kind: "steps"; id: string; steps: StepItem[] };
+
+/** The items as rows: steps next to each other (a helper's included) make one block, named by
+ * its first step so it keeps its id while more steps join. */
+export function rows(items: Item[]): Row[] {
+  const out: Row[] = [];
+  for (const item of items) {
+    const last = out[out.length - 1];
+    if (item.kind !== "step") out.push({ kind: "item", item });
+    else if (last?.kind === "steps") last.steps = [...last.steps, item];
+    else out.push({ kind: "steps", id: item.id, steps: [item] });
+  }
+  return out;
+}
+
+/** A block's one line: what it's on now while working, or how many steps it took. */
+export function stepsLine(steps: StepItem[], working: boolean): { working: boolean; text: string; failed: number } {
+  const failed = steps.filter((s) => s.status === "error").length;
+  const running = steps.filter((s) => s.status === null);
+  const now = running[running.length - 1] ?? steps[steps.length - 1];
+  if ((working || running.length > 0) && now) return { working: true, text: now.title, failed };
+  return { working: false, text: `${steps.length} ${steps.length === 1 ? "step" : "steps"}`, failed };
+}
+
 /** The view with a remembered fact shown as forgotten. */
 export function markForgotten(view: View, fact: string): View {
   return {

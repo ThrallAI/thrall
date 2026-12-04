@@ -150,21 +150,36 @@ export class Engine {
   }
 
   /** Send a request; resolves with its reply, rejects with an EngineError on `error`. */
-  request<T extends Reply["type"] = Reply["type"]>(request: Request): Promise<ReplyOf<T>> {
+  request<T extends Reply["type"] = Reply["type"]>(request: Request, timeoutMs = REQUEST_TIMEOUT_MS): Promise<ReplyOf<T>> {
     if (!this.ready && request.type !== "hello") {
       return Promise.reject(new EngineError("closed", "Not connected to Thrall's engine yet."));
     }
-    return this.send(request) as Promise<ReplyOf<T>>;
+    return this.send(request, timeoutMs) as Promise<ReplyOf<T>>;
   }
 
-  private send(request: Request): Promise<Reply> {
+  /** Fetch a backup (by its name in the backups folder), a piece at a time. */
+  async readBackup(name: string): Promise<Blob> {
+    const pieces: Uint8Array<ArrayBuffer>[] = [];
+    let offset = 0;
+    for (;;) {
+      const part = await this.request<"file.part">({ type: "backup.get", name, offset });
+      const text = atob(part.data);
+      const bytes = new Uint8Array(text.length);
+      for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+      pieces.push(bytes);
+      offset += bytes.length;
+      if (offset >= part.size || bytes.length === 0) return new Blob(pieces);
+    }
+  }
+
+  private send(request: Request, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Reply> {
     const id = `w-${++this.nextId}`;
     const frame = { v: PROTOCOL_VERSION, id, ...request };
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiting.delete(id);
         reject(new EngineError("timeout", "Thrall's engine didn't answer in time."));
-      }, REQUEST_TIMEOUT_MS);
+      }, timeoutMs);
       this.waiting.set(id, { resolve, reject, timer });
       try {
         this.socket?.send(JSON.stringify(frame));

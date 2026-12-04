@@ -1,7 +1,7 @@
 //! The living mark for the tray (design system: LivingMark, 15×15 grid below 48px). Drawn into
 //! an RGBA buffer per frame; the same shapes as the web app's, so the tray and the window agree.
 
-use crate::constants::{ACCENT, DANGER, INK, OK, TRAY_GRID, UNLIT};
+use crate::constants::{ACCENT, DANGER, HELMET_LIFT, INK, OK, TRAY_GRID, UNLIT};
 
 /// What the mark shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +43,94 @@ fn segment(u: f32, v: f32, a: (f32, f32), b: (f32, f32)) -> f32 {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let t = (((u - a.0) * dx + (v - a.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
     (u - a.0 - t * dx).hypot(v - a.1 - t * dy)
+}
+
+/// Unleashed: a part of Thrall's helmet (the same drawing as the web app's glyph.ts, unbound).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Helm,
+    Eye,
+    Visor,
+    Seam,
+    Stub,
+}
+
+/// Inside the helmet and shoulders (`v` already lifted).
+fn solid(u: f32, v: f32) -> bool {
+    let dome = (u / 0.5).powi(2) + ((v + 0.12) / 0.62).powi(2) <= 1.0 && v < 0.2;
+    let half = 0.5 - ((v - 0.2) / 0.35) * 0.22;
+    let face = (0.2..=0.55).contains(&v) && u.abs() <= half;
+    let pauldron = ((u.abs() - 0.56) / 0.36).powi(2) + ((v - 0.72) / 0.2).powi(2) <= 1.0;
+    let collar = (0.55..=0.92).contains(&v) && u.abs() <= 0.62;
+    dome || face || pauldron || collar
+}
+
+fn helmet_part(u: f32, x: f32, cell: f32) -> Option<Part> {
+    let v = x + HELMET_LIFT;
+    let line = 0.06f32.max(cell * 0.55);
+    let width = 0.045f32.max(cell * 0.5);
+    let stubs = [
+        ((-0.3, 0.6), (-0.36, 0.86)),
+        ((0.3, 0.6), (0.36, 0.86)),
+        ((-0.82, 0.62), (-0.92, 0.82)),
+        ((0.82, 0.62), (0.92, 0.82)),
+    ];
+    if stubs.iter().any(|(a, b)| segment(u, v, *a, *b) < width) {
+        return Some(Part::Stub);
+    }
+    if !solid(u, v) {
+        return None;
+    }
+    if (v + 0.02).abs() < line * 0.9 && u.abs() < 0.36 {
+        return Some(Part::Eye);
+    }
+    if u.abs() < line * 0.6 && v > 0.04 && v < 0.42 {
+        return Some(Part::Visor);
+    }
+    let edge = 0.05f32.max(cell * 0.9);
+    let inner =
+        solid(u - edge, v) && solid(u + edge, v) && solid(u, v - edge) && solid(u, v + edge);
+    if !inner || ((v - 0.56).abs() < line * 0.6 && u.abs() < 0.4) {
+        return Some(Part::Seam);
+    }
+    Some(Part::Helm)
+}
+
+/// Unleashed: Thrall's helmet, resting Unbound, with the working states over it.
+fn helmet_dot(activity: Activity, u: f32, v: f32, t: f32, cell: f32) -> Option<([u8; 3], f32)> {
+    let part = helmet_part(u, v, cell)?;
+    let base = match part {
+        Part::Eye => (ACCENT, 1.0),
+        Part::Seam => (ACCENT, 0.45),
+        Part::Stub => (INK, 0.75),
+        Part::Visor => (INK, 0.4),
+        Part::Helm => (INK, 0.8),
+    };
+    Some(match activity {
+        Activity::Thinking => {
+            let r = ((t * 0.6) % 1.0) * 1.3;
+            let wave = (1.0 - ((u.hypot(v + 0.09)) - r).abs() / 0.16).max(0.0);
+            if wave > 0.15 {
+                (ACCENT, wave)
+            } else {
+                (base.0, base.1 * 0.6)
+            }
+        }
+        Activity::Tool if matches!(part, Part::Seam | Part::Stub) => {
+            let tau = std::f32::consts::TAU;
+            let head = (t * 3.2) % tau - std::f32::consts::PI;
+            let diff = (head - v.atan2(u) + 2.0 * tau) % tau;
+            if diff < 1.6 {
+                (ACCENT, 1.0 - diff / 1.6)
+            } else {
+                (base.0, 0.25)
+            }
+        }
+        Activity::Waiting if matches!(part, Part::Eye | Part::Seam) => {
+            (ACCENT, 0.45 + 0.55 * (0.5 + 0.5 * (t * 3.4).cos()))
+        }
+        _ => base,
+    })
 }
 
 /// Colour and strength of the dot at u,v (-1..1) at time t seconds; `None` is an unlit dot.
@@ -98,7 +186,15 @@ fn dot(activity: Activity, u: f32, v: f32, t: f32, cell: f32) -> Option<([u8; 3]
 }
 
 /// One frame as RGBA pixels, `px` by `px`.
+#[cfg(test)]
 pub fn frame(activity: Activity, t: f32, px: u32) -> Vec<u8> {
+    frame_as(activity, t, px, false)
+}
+
+/// One frame as RGBA pixels, `px` by `px`; `unleashed`: Thrall's helmet instead of the T
+/// (done and failed keep their tick and cross).
+pub fn frame_as(activity: Activity, t: f32, px: u32, unleashed: bool) -> Vec<u8> {
+    let helmet = unleashed && !matches!(activity, Activity::Done | Activity::Failed);
     let n = TRAY_GRID;
     let size = px as f32;
     let step = size / n as f32;
@@ -112,7 +208,12 @@ pub fn frame(activity: Activity, t: f32, px: u32) -> Vec<u8> {
             if u.hypot(v) > 1.0 {
                 continue;
             }
-            let (rgb, alpha) = match dot(activity, u, v, t, cell) {
+            let lit = if helmet {
+                helmet_dot(activity, u, v, t, cell)
+            } else {
+                dot(activity, u, v, t, cell)
+            };
+            let (rgb, alpha) = match lit {
                 Some((rgb, strength)) => (rgb, (strength.max(0.15) * 255.0) as u8),
                 None => ([UNLIT[0], UNLIT[1], UNLIT[2]], UNLIT[3]),
             };
@@ -163,6 +264,20 @@ mod tests {
             "the cross"
         );
         assert_eq!(lit(&frame(Activity::Done, 1.0, 32), DANGER), 0);
+    }
+
+    #[test]
+    fn unleashed_the_tray_shows_the_helmet() {
+        let t_mark = frame(Activity::Idle, 0.0, 32);
+        let helmet = frame_as(Activity::Idle, 0.0, 32, true);
+        assert_ne!(t_mark, helmet);
+        assert!(lit(&helmet, INK) > 20, "the helmet");
+        assert!(lit(&helmet, ACCENT) > 4, "the eye and seams");
+        // Done and failed look the same either way.
+        assert_eq!(
+            frame(Activity::Done, 1.0, 32),
+            frame_as(Activity::Done, 1.0, 32, true)
+        );
     }
 
     #[test]

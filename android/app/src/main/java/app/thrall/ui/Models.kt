@@ -130,6 +130,12 @@ class SessionsModel(app: Application) : AndroidViewModel(app) {
     fun delete(session: String) = change { Request.SessionDelete(session) }
     fun move(session: String, group: String?) = change { Request.SessionMove(session, group) }
 
+    /** The chat as a Markdown file's name and text, or why not. */
+    suspend fun export(session: String): Result<Reply.SessionExported> = runCatching {
+        connection.request(Request.SessionExport(session)) as? Reply.SessionExported
+            ?: error("Thrall didn't send the chat back.")
+    }
+
     /** A new group, with [session] moved into it if given. */
     fun newGroup(name: String, session: String?) {
         viewModelScope.launch {

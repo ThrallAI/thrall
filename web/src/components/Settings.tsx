@@ -34,6 +34,7 @@ import { newerRelease } from "../updates";
 import type { FactInfo, LessonInfo } from "../protocol";
 import type { Session } from "../types";
 import { THEME_LABELS, type Theme } from "../theme";
+import { Backups } from "./Backups";
 import { People } from "./People";
 import { Personality } from "./Personality";
 import { Phones } from "./Phones";
@@ -840,6 +841,12 @@ export function Settings({
             >
               <Field k="folders.new_in" v={folders.new_in} label="Thrall's working folder" onSave={save} mono allowEmpty />
             </Row>
+            <Row
+              label="Exported chats"
+              hint="Where “Export chat” saves on this computer. A full path, like your Downloads folder. Empty: Documents\Thrall Exports"
+            >
+              <Field k="folders.exports" v={folders.exports} label="Exported chats" onSave={save} mono allowEmpty />
+            </Row>
             <Planned label="Closing the window" hint="Keep running in the tray, or quit" />
           </Group>
           {thrallFolders ? (
@@ -866,6 +873,7 @@ export function Settings({
               </Row>
             </Group>
           ) : null}
+          <Backups engine={engine} onStatus={setStatus} Row={Row} Group={Group} />
           {thrallFolders ? (
             <Safety
               engine={engine}

@@ -281,6 +281,46 @@ async fn a_turn_streams_to_the_client() {
 }
 
 #[tokio::test]
+async fn a_chat_exports_as_markdown_for_a_browser_to_save() {
+    let (url, _hub) = engine(vec![reply("Hello there."), reply("Greeting")]).await;
+    let mut c = Client::connect(&url, ClientKind::Web).await;
+    let session = opened(
+        c.request(Request::SessionCreate {
+            workspace: Some(workspace("export")),
+            title: None,
+            mode: None,
+        })
+        .await,
+    );
+    c.request(Request::TurnSend {
+        session: session.clone(),
+        text: "hi".into(),
+        files: Vec::new(),
+    })
+    .await;
+    c.events_until(|e| {
+        matches!(
+            e,
+            Event::Status {
+                state: SessionState::Idle,
+                ..
+            }
+        )
+    })
+    .await;
+    match c.request(Request::SessionExport { session }).await {
+        Reply::SessionExported { name, text, path } => {
+            assert!(name.ends_with(".md"));
+            assert!(text.contains("**You**") && text.contains("hi"));
+            assert!(text.contains("Hello there."));
+            // A browser saves it itself; only the desktop app or terminal here gets a file.
+            assert_eq!(path, None);
+        }
+        other => panic!("expected session.exported, got {other:?}"),
+    }
+}
+
+#[tokio::test]
 async fn a_wrong_token_is_refused() {
     let (url, _hub) = engine(vec![reply("x")]).await;
     let (mut socket, _) = tokio_tungstenite::connect_async(&url).await.unwrap();

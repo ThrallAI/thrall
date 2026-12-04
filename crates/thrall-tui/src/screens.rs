@@ -24,6 +24,7 @@ pub async fn run(client: &Client, app: &mut App, name: &str, args: &str) -> anyh
         "skill" => skill(client, app, args).await?,
         "lessons" => lessons(client, app, args).await?,
         "group" => group(client, app, args).await?,
+        "export" => export(client, app).await?,
         _ => return Ok(false),
     }
     Ok(true)
@@ -339,6 +340,32 @@ pub fn lessons_list(items: &[LessonInfo]) -> String {
     }
     md.push_str("\n`/lessons forget <id>` deletes one.");
     md
+}
+
+// ---------- export ----------
+
+/// `/export`: this session as a Markdown file. The engine saves it in the exports folder when
+/// it runs on this computer; when it's on another one, the file goes in the current folder.
+async fn export(client: &Client, app: &mut App) -> anyhow::Result<()> {
+    let Some(session) = app.session.as_ref().map(|s| s.session.clone()) else {
+        app.info("Send a message first; there's no chat to export yet.");
+        return Ok(());
+    };
+    let Reply::SessionExported { name, text, path } =
+        client.request(Request::SessionExport { session }).await?
+    else {
+        return Ok(());
+    };
+    match path {
+        Some(path) => app.info(format!("Exported this chat to {path}")),
+        None => match std::fs::write(&name, text) {
+            Ok(()) => app.info(format!(
+                "Exported this chat to {name} in the current folder"
+            )),
+            Err(e) => app.info(format!("Couldn't save {name}: {e}")),
+        },
+    }
+    Ok(())
 }
 
 // ---------- groups ----------

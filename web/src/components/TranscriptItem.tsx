@@ -3,7 +3,8 @@
 
 import { memo } from "react";
 
-import type { Item } from "../transcript";
+import { STEPS_FAILED, STEPS_WORKED, STEPS_WORKING } from "../constants";
+import { stepsLine, type Item, type StepItem } from "../transcript";
 import { Attachments } from "./Attachments";
 import { CopyButton } from "./CopyButton";
 import { DiffView } from "./DiffView";
@@ -29,9 +30,12 @@ export const TranscriptItem = memo(function TranscriptItem({
   onRetry,
   onRewind,
   onForget,
+  noFiles = false,
 }: {
   item: Item;
   expanded: boolean;
+  /** A step inside a folded block: its files are shown under the block instead. */
+  noFiles?: boolean;
   /** Only on your last message, when Thrall isn't working. */
   onEdit?: () => void;
   /** Only on Thrall's last reply, when it isn't working. */
@@ -141,8 +145,7 @@ export const TranscriptItem = memo(function TranscriptItem({
             </div>
           ) : null}
         </details>
-        {item.files.length > 0 ? <Attachments files={item.files} align="start" /> : null}
-        <SavedFiles step={item.id} files={item.saved} />
+        {noFiles ? null : <StepFiles step={item} />}
         </>
       );
     }
@@ -187,6 +190,70 @@ export const TranscriptItem = memo(function TranscriptItem({
       );
     }
   }
+});
+
+/** What a step made or saved: pictures and file cards. */
+function StepFiles({ step }: { step: StepItem }) {
+  return (
+    <>
+      {step.files.length > 0 ? <Attachments files={step.files} align="start" /> : null}
+      <SavedFiles step={step.id} files={step.saved} />
+    </>
+  );
+}
+
+/**
+ * A run of Thrall's steps folded into one line ("Working… · latest step", then "Worked · 12
+ * steps"); a tap opens the full list. Pictures and file cards stay in sight under it.
+ */
+export const StepsBlock = memo(function StepsBlock({
+  steps,
+  working,
+  open,
+  expanded,
+  id,
+  onToggle,
+}: {
+  steps: StepItem[];
+  /** Thrall is still on this block (the newest one while a turn runs). */
+  working: boolean;
+  open: boolean;
+  /** Ctrl+O: everything open. */
+  expanded: boolean;
+  /** The block's id, passed back to `onToggle`. */
+  id: string;
+  onToggle: (id: string) => void;
+}) {
+  const line = stepsLine(steps, working);
+  const shown = open || expanded;
+  return (
+    <>
+      <div className={`th-steps${line.working ? " is-working" : ""}${line.failed ? " has-failed" : ""}`}>
+        <button type="button" className="th-steps-line" aria-expanded={shown} onClick={() => onToggle(id)}>
+          <span className="th-glyph" aria-hidden="true">
+            {line.working ? "◐" : shown ? "▾" : "▸"}
+          </span>
+          <span className="th-steps-what">{line.working ? STEPS_WORKING : STEPS_WORKED}</span>
+          <span className="th-steps-now">· {line.text}</span>
+          {line.failed ? (
+            <span className="th-steps-failed">
+              · {line.failed} {STEPS_FAILED}
+            </span>
+          ) : null}
+        </button>
+        {shown ? (
+          <div className="th-steps-list">
+            {steps.map((s) => (
+              <TranscriptItem key={s.id} item={s} expanded={expanded} noFiles />
+            ))}
+          </div>
+        ) : null}
+      </div>
+      {steps.map((s) => (
+        <StepFiles key={s.id} step={s} />
+      ))}
+    </>
+  );
 });
 
 export { money };

@@ -5,6 +5,7 @@ import app.thrall.link.Link
 import app.thrall.link.Noise
 import app.thrall.link.PairLink
 import app.thrall.protocol.ClientInfo
+import app.thrall.protocol.Event
 import app.thrall.protocol.Incoming
 import app.thrall.protocol.Protocol
 import app.thrall.protocol.Reply
@@ -177,7 +178,11 @@ class Connection(private val store: PairingStore) {
     private fun received(text: String) {
         when (val frame = Protocol.parse(text) ?: return) {
             is Incoming.ReplyFrame -> pending.remove(frame.re)?.complete(frame.reply)
-            is Incoming.EventFrame -> _events.tryEmit(frame)
+            is Incoming.EventFrame -> {
+                // Unleashed on or off: every screen shows it from who's signed in.
+                (frame.event as? Event.SafetyChanged)?.let { changed -> _me.value = _me.value?.copy(unleashed = changed.unleashed) }
+                _events.tryEmit(frame)
+            }
         }
     }
 

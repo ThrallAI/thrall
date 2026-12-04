@@ -1,11 +1,15 @@
 // Thrall's logo: a 25×25 dot grid that shows what Thrall is doing (design system: LivingMark).
-// Below 48px it uses the 15×15 drawing, since 25 dots blur together at icon sizes.
+// Below 48px it uses the 15×15 drawing, since 25 dots blur together at icon sizes. Unleashed, it's
+// Thrall himself (glyph.ts): his helmet on a 41×41 grid, unleashed in front of you when it's
+// switched on, then resting Unbound with the same activity states.
 
 import { useEffect, useRef } from "react";
 
+import { beat, helmetPart } from "../glyph";
 import type { Activity } from "../transcript";
 
 const LARGE_GRID = 25;
+const UNLEASHED_GRID = 41;
 const SMALL_GRID = 15;
 const SMALL_BELOW_PX = 48;
 const DOT_RADIUS = 0.36;
@@ -96,21 +100,107 @@ function dot(activity: Activity, u: number, v: number, t: number, cell: number, 
   }
 }
 
+/** Unleashed: what a dot at u,v shows, `since` seconds after it was switched on (Infinity: it
+ * already was), `t` seconds into the activity. */
+function unleashedDot(activity: Activity, u: number, v: number, t: number, cell: number, since: number): Dot {
+  const b = beat(since);
+  const flicker = (k: number) => 0.5 + 0.5 * Math.sin(t * k + u * 13 + v * 7);
+  if (b.name === "fold") {
+    // The T and ring give way to the helmet.
+    if (b.p < 0.5 && tMark(u, v, cell)) return ["acc", 1 - b.p * 2];
+    const part = helmetPart(u, v, cell, true);
+    return part && part !== "chain" ? ["ink", 0.15 + 0.6 * b.p] : ["off", 1];
+  }
+  if (b.name === "bound" || b.name === "strain") {
+    const part = helmetPart(u, v, cell, true);
+    if (part === "chain") {
+      // Links: every other dot along the chain catches the light; straining, they crack red.
+      if (b.name === "strain" && flicker(40) > 0.6 - b.p * 0.4) return ["err", 0.6 + 0.4 * b.p];
+      return ["ink", flicker(0) > 0.5 ? 0.95 : 0.6];
+    }
+    if (part === "eye") return ["acc", 0.25];
+    if (part === "seam") return b.name === "strain" ? ["acc", 0.2 + 0.5 * b.p * flicker(18)] : ["ink", 0.45];
+    if (part === "visor") return ["ink", 0.4];
+    return part ? ["ink", 0.75] : ["off", 1];
+  }
+  if (b.name === "burst") {
+    // The chains fly apart: what isn't a stub flares and goes.
+    const now = helmetPart(u, v, cell, false);
+    if (helmetPart(u, v, cell, true) === "chain" && now !== "stub" && now !== null) {
+      return b.p < 0.7 ? ["err", 1 - b.p] : ["ink", 0.75];
+    }
+    if (helmetPart(u, v, cell, true) === "chain" && now === null) return b.p < 0.6 ? ["acc", 1 - b.p / 0.6] : ["off", 1];
+    if (now === "eye") return ["acc", 0.3];
+    if (now === "seam") return ["acc", 0.6];
+    if (now === "stub") return ["ink", 0.7];
+    return now ? ["ink", now === "visor" ? 0.4 : 0.75] : ["off", 1];
+  }
+  const part = helmetPart(u, v, cell, false);
+  if (b.name === "flare") {
+    if (part === "eye") return ["acc", 0.3 + 0.7 * b.p];
+    // The eye's light spills onto the helmet around it, then settles.
+    if (part === "helm" && Math.abs(v + 0.09) < 0.12 && Math.abs(u) < 0.42) return ["acc", 0.6 * Math.sin(b.p * Math.PI)];
+  }
+  if (!part) return ["off", 1];
+  const base: Dot =
+    part === "eye" ? ["acc", 0.85 + 0.15 * Math.sin(t * 1.2)]
+    : part === "seam" ? ["acc", 0.3 + 0.2 * flicker(1.5)]
+    : part === "stub" ? ["ink", 0.75]
+    : part === "visor" ? ["ink", 0.4]
+    : ["ink", 0.8];
+  switch (activity) {
+    case "thinking": {
+      // Thought pulses out from the eye through the armour.
+      const d = Math.hypot(u, v + 0.09);
+      const r = ((t * 0.6) % 1) * 1.3;
+      const wave = Math.max(0, 1 - Math.abs(d - r) / 0.1);
+      return wave > 0.15 ? ["acc", wave] : part === "eye" ? ["acc", 0.6] : [base[0], base[1] * 0.6];
+    }
+    case "tool": {
+      // A light runs round the seams and along the broken chains.
+      if (part !== "seam" && part !== "stub") return [base[0], base[1] * 0.7];
+      const a = Math.atan2(v, u);
+      const head = ((t * 3.2) % (Math.PI * 2)) - Math.PI;
+      const diff = (head - a + Math.PI * 4) % (Math.PI * 2);
+      return diff < 1.6 ? ["acc", 1 - diff / 1.6] : [base[0], 0.25];
+    }
+    case "writing": {
+      // The eye slit fills from left to right, line after line.
+      if (part !== "eye") return [base[0], base[1] * 0.7];
+      const fill = -0.36 + ((t * 0.7) % 1) * 0.72;
+      return u <= fill ? ["acc", 1] : ["ink", 0.3];
+    }
+    case "waiting": {
+      const s = 0.45 + 0.55 * (0.5 + 0.5 * Math.cos(t * 3.4));
+      return part === "eye" || part === "seam" ? ["acc", s] : base;
+    }
+    default:
+      return base;
+  }
+}
+
 function colours(): Record<Dot[0], string> {
   const s = getComputedStyle(document.documentElement);
   const get = (n: string) => s.getPropertyValue(n).trim();
   return { off: get("--unlit"), ink: get("--ink"), acc: get("--accent"), ok: get("--ok"), err: get("--danger") };
 }
 
-export function LivingMark({ activity, size }: { activity: Activity; size: number }) {
+export function LivingMark({ activity, size, unleashed = false }: { activity: Activity; size: number; unleashed?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  // When Unleashed was switched on while this mark was showing: the unleashing plays from then.
+  // Already on when it first showed: he's simply there, resting Unbound.
+  const was = useRef(unleashed);
+  const unleashedAt = useRef<number | null>(null);
+  if (unleashed && !was.current) unleashedAt.current = performance.now();
+  if (!unleashed) unleashedAt.current = null;
+  was.current = unleashed;
 
   useEffect(() => {
     const cv = canvas.current;
     if (!cv) return;
     const ctx = cv.getContext("2d");
     if (!ctx) return;
-    const n = size < SMALL_BELOW_PX ? SMALL_GRID : LARGE_GRID;
+    const n = size < SMALL_BELOW_PX ? SMALL_GRID : unleashed ? UNLEASHED_GRID : LARGE_GRID;
     const cell = 2 / n;
     const step = size / n;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -136,12 +226,16 @@ export function LivingMark({ activity, size }: { activity: Activity; size: numbe
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, size, size);
       const t = still ? 1.2 : (now - began) / 1000;
+      const at = unleashedAt.current;
+      const since = still || at === null ? Infinity : (now - at) / 1000;
+      // Done and failed keep their tick and cross, unleashed or not.
+      const helmet = unleashed && activity !== "done" && activity !== "failed";
       for (let i = 0; i < n; i++) {
         for (let j = 0; j < n; j++) {
           const u = -1 + cell * (i + 0.5);
           const v = -1 + cell * (j + 0.5);
           if (Math.hypot(u, v) > 1) continue;
-          const [kind, strength] = dot(activity, u, v, t, cell, still);
+          const [kind, strength] = helmet ? unleashedDot(activity, u, v, t, cell, since) : dot(activity, u, v, t, cell, still);
           ctx.globalAlpha = kind === "off" ? 1 : Math.max(0.15, strength);
           ctx.fillStyle = palette[kind];
           ctx.beginPath();
@@ -158,7 +252,7 @@ export function LivingMark({ activity, size }: { activity: Activity; size: numbe
       theme.removeEventListener("change", recolour);
       picked.disconnect();
     };
-  }, [activity, size]);
+  }, [activity, size, unleashed]);
 
   return <canvas ref={canvas} style={{ width: size, height: size, display: "block", flex: "none" }} aria-hidden="true" />;
 }

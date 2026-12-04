@@ -7695,6 +7695,7 @@ version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "chrono",
  "futures",
  "getrandom 0.4.3",
  "qrcode",
@@ -7715,6 +7716,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tracing",
+ "zip 9.9.0",
 ]
 
 [[package]]

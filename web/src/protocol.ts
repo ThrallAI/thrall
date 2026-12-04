@@ -88,6 +88,13 @@ export type RequestFrame = {
        * Session id.
        */
       session: string;
+      type: "session.export";
+    }
+  | {
+      /**
+       * Session id.
+       */
+      session: string;
       /**
        * New title.
        */
@@ -849,6 +856,35 @@ export type RequestFrame = {
       type: "app.get";
     }
   | {
+      type: "backup.list";
+    }
+  | {
+      /**
+       * Also put in the keys Thrall keeps in its data folder (MCP servers' keys, the access
+       * token, paired phones and PCs), for moving to a new PC. Off: they're left out.
+       */
+      keys?: boolean;
+      type: "backup.make";
+    }
+  | {
+      /**
+       * The backup's name, from `backup.listed`.
+       */
+      name: string;
+      /**
+       * Where to start, in bytes.
+       */
+      offset?: number;
+      type: "backup.get";
+    }
+  | {
+      /**
+       * The backup's name, from `backup.listed`; empty for the folder itself.
+       */
+      name?: string;
+      type: "backup.show";
+    }
+  | {
       /**
        * `UNLEASH` to turn it on.
        */
@@ -858,6 +894,13 @@ export type RequestFrame = {
        * On or off.
        */
       unleashed: boolean;
+    }
+  | {
+      /**
+       * The backup's name, from `backup.listed`.
+       */
+      name: string;
+      type: "backup.restore";
     }
 );
 /**
@@ -1407,6 +1450,44 @@ export type ReplyFrame = {
        * Unleashed is on.
        */
       unleashed: boolean;
+    }
+  | {
+      /**
+       * A file name for it (`<chat title> <date>.md`).
+       */
+      name: string;
+      /**
+       * Where it was saved on the computer Thrall runs on; none: the app saves `text` itself.
+       */
+      path?: string | null;
+      /**
+       * The Markdown.
+       */
+      text: string;
+      type: "session.exported";
+    }
+  | {
+      /**
+       * Why the last backup failed, if it did.
+       */
+      failed?: string | null;
+      /**
+       * The backups folder, on the computer Thrall runs on.
+       */
+      folder: string;
+      /**
+       * The backups there, newest first.
+       */
+      items: BackupItem[];
+      /**
+       * The last backup made since Thrall started.
+       */
+      made?: string | null;
+      /**
+       * A backup is being made now (ask again with `backup.list` to see when it's done).
+       */
+      making?: boolean;
+      type: "backup.listed";
     }
   | {
       /**
@@ -3254,4 +3335,29 @@ export interface FolderEntry {
    * Size in bytes (0 for folders).
    */
   size?: number;
+}
+/**
+ * One backup in the backups folder.
+ */
+export interface BackupItem {
+  /**
+   * It holds keys (made for moving to a new PC): keep it private.
+   */
+  keys?: boolean;
+  /**
+   * When it was made, Unix ms.
+   */
+  made: number;
+  /**
+   * Its file name (`thrall-backup-2026-11-16-1430.zip`).
+   */
+  name: string;
+  /**
+   * Its size in bytes.
+   */
+  size: number;
+  /**
+   * The Thrall version that made it.
+   */
+  version?: string;
 }

@@ -50,6 +50,20 @@ pub enum Command {
     },
     /// Show where Thrall keeps its files.
     Paths,
+    /// Back Thrall up (chats, memory, skills, people, attached files, settings) into one zip in
+    /// Documents\Thrall Backups. Keys stay out unless you add --keys.
+    Backup {
+        /// Also put in the keys kept in the data folder, for moving to a new PC. Keep that zip
+        /// private.
+        #[arg(long)]
+        keys: bool,
+    },
+    /// Put a backup back: the zip's name in the backups folder, or its path. What's there now is
+    /// kept in a before-restore folder. Close Thrall first.
+    Restore {
+        /// The backup; leave it out to list the backups there are.
+        backup: Option<String>,
+    },
     /// Open Thrall in your browser, signed in (starts the engine if it isn't running).
     Open,
     /// Remove Thrall's data folder, keys and start-at-sign-in (asks first; your working folder

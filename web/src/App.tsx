@@ -14,7 +14,7 @@ import { RewindDialog, type Rewound } from "./components/RewindDialog";
 import { Sidebar, type HomePages } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { TaskPanel } from "./components/TaskPanel";
-import { TranscriptItem } from "./components/TranscriptItem";
+import { StepsBlock, TranscriptItem } from "./components/TranscriptItem";
 import { FileLoader, forgetFiles } from "./components/Attachments";
 import { SavedFileActionsContext, type SavedFileActions } from "./components/SavedFiles";
 import {
@@ -36,6 +36,12 @@ import {
   SIDEBAR_REFRESH_MS,
   SIDEBAR_SESSIONS,
   WORKSPACE_KEY,
+  EXPORT_CHAT,
+  EXPORT_DOWNLOADED,
+  EXPORT_HINT,
+  EXPORT_MIME,
+  EXPORT_NOTHING,
+  EXPORT_SAVED,
 } from "./constants";
 import { Engine, EngineError, endpoint, type ConnectionState, type Request } from "./engine";
 import { NewFolder } from "./components/NewFolder";
@@ -47,7 +53,7 @@ import { Welcome } from "./components/Welcome";
 import type { Session } from "./types";
 import { applyTheme, flipTheme, readTheme } from "./theme";
 import { terminalOnly } from "./slash";
-import { apply, emptyView, localId, markForgotten, openedView, shownActivity, type Item, type View } from "./transcript";
+import { apply, emptyView, localId, markForgotten, openedView, rows, shownActivity, type Item, type View } from "./transcript";
 
 type Action =
   | { type: "event"; frame: EventFrame }
@@ -113,6 +119,15 @@ export function App() {
   }, []);
   const [editingTitle, setEditingTitle] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  // Folded step blocks the person opened (each stays as they left it).
+  const [openSteps, setOpenSteps] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleSteps = useCallback((id: string) => {
+    setOpenSteps((was) => {
+      const next = new Set(was);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }, []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [composerEmpty, setComposerEmpty] = useState(true);
   const [, setTick] = useState(0);
@@ -577,6 +592,9 @@ export function App() {
   const cycleModeRef = useRef(cycleMode);
   cycleModeRef.current = cycleMode;
 
+  // Set once exportSession is made below; /export calls it through this.
+  const exportRef = useRef<(id: string) => Promise<void>>(async () => {});
+
   const command = useCallback(
     async (name: string, args: string) => {
       const e = engine.current;
@@ -584,6 +602,12 @@ export function App() {
       atBottom.current = true;
       if (name === "new") {
         newSession();
+        return;
+      }
+      if (name === "export") {
+        const id = currentId.current;
+        if (id) void exportRef.current(id);
+        else note(EXPORT_NOTHING);
         return;
       }
       const terminal = terminalOnly(name, commands);
@@ -757,6 +781,34 @@ export function App() {
     [fail, refreshSessions],
   );
 
+  /** Export a chat as Markdown: the desktop app has it saved (and shown in Explorer); a browser
+   *  downloads it. */
+  const exportSession = useCallback(
+    async (id: string) => {
+      try {
+        const reply = await engine.current?.request<"session.exported">({ type: "session.export", session: id });
+        if (!reply) return;
+        if (reply.path) {
+          note(`${EXPORT_SAVED} ${reply.path}`);
+          return;
+        }
+        const url = URL.createObjectURL(new Blob([reply.text], { type: EXPORT_MIME }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = reply.name;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        note(`${EXPORT_DOWNLOADED} ${reply.name}`);
+      } catch (err) {
+        fail(err);
+      }
+    },
+    [fail, note],
+  );
+  exportRef.current = exportSession;
+
   /** Run a group request; every one answers with the new list. */
   const changeGroups = useCallback(
     async (request: Parameters<Engine["request"]>[0]) => {
@@ -839,6 +891,10 @@ export function App() {
       },
       { id: "a-mode", kind: "Action", label: "Change mode", hint: "Shift+Tab", run: cycleMode },
     ];
+    if (current) {
+      const id = current.session;
+      items.push({ id: "a-export", kind: "Action", label: EXPORT_CHAT, hint: EXPORT_HINT, run: () => void exportSession(id) });
+    }
     for (const s of sessions) {
       items.push({
         id: `s-${s.session}`,
@@ -884,11 +940,13 @@ export function App() {
   const empty = view.items.length === 0 && !view.card && !view.replay;
   const start = Math.min(from ?? Infinity, Math.max(0, view.items.length - SHOWN_ITEMS));
   const shown = view.replay ? [] : view.items.slice(start);
+  const shownRows = rows(shown);
   const title = view.title || (current ? "New session" : "");
 
   return (
     <div className={`shell${view.tasks.length > 0 ? " has-panel" : ""}`}>
       <Sidebar
+        unleashed={me?.unleashed ?? false}
         home={home}
         onHome={() => void openHome()}
         sessions={sessions}
@@ -909,6 +967,7 @@ export function App() {
           onPin: (id, pinned) => void pinSession(id, pinned),
           onMove: (id, group) => void moveSession(id, group),
           onMoveFolder: (id, folder) => void moveSessionFolder(id, folder),
+          onExport: (id) => void exportSession(id),
           loadArchived,
           onCreateGroup: (name) => void changeGroups({ type: "group.create", name }),
           onRenameGroup: (group, name) => void changeGroups({ type: "group.rename", group, name }),
@@ -972,7 +1031,7 @@ export function App() {
           <div className="column">
             {empty ? (
               <div className="empty">
-                <LivingMark activity={activity} size={CARD_MARK_PX} />
+                <LivingMark activity={activity} size={CARD_MARK_PX} unleashed={me?.unleashed ?? false} />
                 <h2 className="th-greeting">{current?.home ? HOME_GREETING : GREETING}</h2>
                 {!current ? (
                   <div className="folder">
@@ -1022,24 +1081,36 @@ export function App() {
               <FileLoader.Provider value={loadFile}>
               <SavedFileActionsContext.Provider value={savedFiles}>
               <div className="th-transcript">
-                {shown.map((item) => (
-                  <TranscriptItem
-                    key={`${item.kind}-${item.id}`}
-                    item={item}
-                    expanded={expanded}
-                    onEdit={
-                      item === lastUser && item.kind === "user"
-                        ? () => {
-                            setEditing(true);
-                            composer.current?.fill(item.text);
-                          }
-                        : undefined
-                    }
-                    onRetry={item === lastReply ? retry : undefined}
-                    onRewind={view.busy ? undefined : openRewind}
-                    onForget={forget}
-                  />
-                ))}
+                {shownRows.map((row, i) =>
+                  row.kind === "steps" ? (
+                    <StepsBlock
+                      key={`steps-${row.id}`}
+                      steps={row.steps}
+                      working={view.busy && i === shownRows.length - 1}
+                      open={openSteps.has(row.id)}
+                      expanded={expanded}
+                      id={row.id}
+                      onToggle={toggleSteps}
+                    />
+                  ) : (
+                    <TranscriptItem
+                      key={`${row.item.kind}-${row.item.id}`}
+                      item={row.item}
+                      expanded={expanded}
+                      onEdit={
+                        row.item === lastUser && row.item.kind === "user"
+                          ? () => {
+                              setEditing(true);
+                              if (row.item.kind === "user") composer.current?.fill(row.item.text);
+                            }
+                          : undefined
+                      }
+                      onRetry={row.item === lastReply ? retry : undefined}
+                      onRewind={view.busy ? undefined : openRewind}
+                      onForget={forget}
+                    />
+                  ),
+                )}
               </div>
               </SavedFileActionsContext.Provider>
               </FileLoader.Provider>

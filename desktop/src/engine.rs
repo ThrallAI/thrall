@@ -46,6 +46,8 @@ pub struct Connection {
     pub web_url: String,
     /// A one-time code that signs the window in (the page itself carries no token).
     pub signin: Option<String>,
+    /// Unleashed was on when it connected (`safety.changed` events say when it changes).
+    pub unleashed: bool,
     next_id: u64,
 }
 
@@ -181,14 +183,14 @@ pub async fn connect(paths: &Paths) -> anyhow::Result<Connection> {
     );
     sink.send(Message::Text(serde_json::to_string(&hello)?.into()))
         .await?;
-    let me = loop {
+    let (me, unleashed) = loop {
         match stream.next().await {
             Some(Ok(Message::Text(text))) => {
                 if let Ok(ServerFrame::Reply(r)) =
                     serde_json::from_str::<ServerFrame>(text.as_str())
                 {
                     match r.reply {
-                        Reply::Welcome { user, .. } => break user.id,
+                        Reply::Welcome { user, .. } => break (user.id, user.unleashed),
                         other => anyhow::bail!("the engine refused: {other:?}"),
                     }
                 }
@@ -273,6 +275,7 @@ pub async fn connect(paths: &Paths) -> anyhow::Result<Connection> {
         incoming,
         web_url: file.web_url,
         signin,
+        unleashed,
         next_id: 0,
     };
     conn.send(Request::SessionWatchAll {});

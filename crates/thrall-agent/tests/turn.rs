@@ -1115,6 +1115,18 @@ async fn esc_stops_a_running_command_and_the_turn() {
     .await;
     assert_eq!(summary.status, TurnStatus::Interrupted);
     assert!(started.elapsed().as_secs() < 15);
+    // The next turn is told the person stopped it (else Thrall says it stopped by itself).
+    let saved = state
+        .store
+        .context_messages(&state.user_id, &s.id)
+        .await
+        .unwrap();
+    let last = saved.last().expect("messages");
+    assert!(
+        format!("{:?}", last.content).contains("The person pressed Stop"),
+        "{:?}",
+        last.content
+    );
     assert!(frames.iter().any(|f| matches!(
         f.event,
         Event::StepCompleted {
@@ -1750,6 +1762,87 @@ async fn reading_helpers_run_on_the_helper_model_with_only_their_tools_and_are_c
     assert_eq!(used.types["coder"].uses, 1);
     // Thrall is told to split independent work.
     assert!(seen[0].messages[0].content.contains("one helper per part"));
+}
+
+#[tokio::test]
+async fn the_unfiltered_helper_writes_only_on_its_own_model_once_its_key_is_there() {
+    let (mut state, provider) = setup(vec![
+        tool_call(
+            "c1",
+            "agent",
+            r#"{"title": "draft", "type": "unfiltered", "task": "Write the scene."}"#,
+        ),
+        reply(&["Here it is."]),
+        reply(&["Unfiltered test"]),
+    ])
+    .await;
+    checks_off(&mut state);
+    state.keys = Arc::new(OneKey("abliteration"));
+    *provider.helper.lock().unwrap() = vec![reply(&["The scene."])].into();
+    let s = session::create(&state, Some(workspace("unfiltered")))
+        .await
+        .unwrap();
+    let (summary, _) = run_with(&state, &s.id, "write it", yes(), |_, _| {}).await;
+    assert_eq!(summary.reply, "Here it is.");
+    let seen = provider.seen.lock().unwrap().clone();
+    assert!(
+        seen[0].messages[0].content.contains("- unfiltered"),
+        "Thrall is told it can use it"
+    );
+    let helper = seen
+        .iter()
+        .find(|r| r.messages[0].content.starts_with("You are a helper"))
+        .unwrap();
+    assert_eq!(
+        helper.model,
+        thrall_core::constants::DEFAULT_UNFILTERED_MODEL
+    );
+    assert!(helper.tools.is_empty(), "it has no tools");
+    assert!(
+        helper.messages[0]
+            .content
+            .contains("without the usual refusals")
+    );
+}
+
+#[tokio::test]
+async fn only_the_owner_gets_the_unfiltered_helper() {
+    let (mut state, provider) = setup(vec![reply(&["Hi."]), reply(&["Member test"])]).await;
+    checks_off(&mut state);
+    state.keys = Arc::new(OneKey("abliteration"));
+    state.owner_id = "u_someone_else".to_owned();
+    let s = session::create(&state, Some(workspace("unfiltered-member")))
+        .await
+        .unwrap();
+    run_with(&state, &s.id, "hello", yes(), |_, _| {}).await;
+    let seen = provider.seen.lock().unwrap().clone();
+    assert!(!seen[0].messages[0].content.contains("- unfiltered"));
+}
+
+#[tokio::test]
+async fn there_is_no_unfiltered_helper_without_its_key() {
+    let (mut state, provider) = setup(vec![
+        tool_call(
+            "c1",
+            "agent",
+            r#"{"title": "draft", "type": "unfiltered", "task": "Write the scene."}"#,
+        ),
+        reply(&["Couldn't."]),
+        reply(&["No key test"]),
+    ])
+    .await;
+    checks_off(&mut state);
+    state.keys = Arc::new(OneKey("fal"));
+    let s = session::create(&state, Some(workspace("unfiltered-none")))
+        .await
+        .unwrap();
+    let (_, events) = run_with(&state, &s.id, "write it", yes(), |_, _| {}).await;
+    let seen = provider.seen.lock().unwrap().clone();
+    assert!(!seen[0].messages[0].content.contains("- unfiltered"));
+    assert!(events.iter().any(|f| matches!(
+        &f.event,
+        Event::StepCompleted { summary, .. } if summary.contains("no helper type called unfiltered")
+    )));
 }
 
 #[tokio::test]
@@ -2826,6 +2919,15 @@ async fn speak_asks_before_saving_into_the_folder() {
 
 /// Keys for tests (never the real keychain).
 struct TestKeys(Option<String>);
+
+/// Has a key for `name` only.
+struct OneKey(&'static str);
+
+impl thrall_agent::keys::KeyStore for OneKey {
+    fn get(&self, name: &str) -> Option<String> {
+        (name == self.0).then(|| "test-key".to_owned())
+    }
+}
 
 impl thrall_agent::keys::KeyStore for TestKeys {
     fn get(&self, name: &str) -> Option<String> {

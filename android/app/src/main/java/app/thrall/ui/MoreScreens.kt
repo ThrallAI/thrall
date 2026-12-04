@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -25,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,14 +35,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.thrall.data.Connection
+import app.thrall.data.Downloads
+import app.thrall.data.FileSource
 import app.thrall.data.RequestFailed
 import app.thrall.data.UpdateState
+import app.thrall.protocol.BackupItem
 import app.thrall.protocol.FactInfo
 import app.thrall.protocol.GroupInfo
 import app.thrall.protocol.PersonInfo
@@ -48,7 +54,10 @@ import app.thrall.protocol.PersonalityPreset
 import app.thrall.protocol.Reply
 import app.thrall.protocol.Request
 import app.thrall.protocol.SkillInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -270,7 +279,7 @@ fun MemoryScreen(connection: Connection, onBack: () -> Unit) {
  * Only the [owner] can change them (they change Thrall for everyone); others see them.
  */
 @Composable
-fun SettingsScreen(connection: Connection, owner: Boolean, about: AboutActions, onBack: () -> Unit) {
+fun SettingsScreen(connection: Connection, owner: Boolean, about: AboutActions, downloads: Downloads? = null, onBack: () -> Unit) {
     val t = LocalTokens.current
     val scope = rememberCoroutineScope()
     var shown by remember { mutableStateOf<Reply.SettingsShown?>(null) }
@@ -298,6 +307,7 @@ fun SettingsScreen(connection: Connection, owner: Boolean, about: AboutActions, 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             About(about)
             PersonalitySection(connection)
+            if (owner && downloads != null) BackupSection(connection, downloads)
             problem?.let { Text(it, color = t.danger, fontSize = 13.sp) }
             val s = shown
             if (s == null) {
@@ -311,6 +321,7 @@ fun SettingsScreen(connection: Connection, owner: Boolean, about: AboutActions, 
                 color = t.inkMuted,
                 fontSize = 13.sp,
             )
+            if (owner) SafetySection(connection, valueAt(s.config, "safety.unleashed")?.booleanOrNull == true)
             for ((section, keys) in PHONE_SETTINGS) {
                 Section(section)
                 for ((key, label) in keys) {
@@ -608,6 +619,14 @@ private val PHONE_SETTINGS: List<Pair<String, List<Pair<String, String>>>> = lis
         "provider.model" to "Model (an OpenRouter id, like openai/gpt-6-luna)",
         "provider.low_balance_warn_cents" to "Low credit warning, in US cents (100 is \$1.00; 0: never)",
     ),
+    "Helpers" to listOf(
+        "agent.helpers_at_once" to "Helpers working at the same time (1 to 8)",
+        "agent.helper_model" to "Reading helpers' model (researcher, explorer, summariser; empty: same as Model)",
+    ),
+    "Steps" to listOf(
+        "agent.max_steps" to "Most steps per message (10 to 500; 0: no limit)",
+        "agent.full_auto_max_steps" to "Most steps in Full auto (10 to 500; 0: no limit)",
+    ),
     "Check-ins" to listOf(
         "heartbeat.enabled" to "Check in now and then",
         "heartbeat.every_minutes" to "Every (minutes)",
@@ -625,3 +644,184 @@ private val PHONE_SETTINGS: List<Pair<String, List<Pair<String, String>>>> = lis
 
 /** Characters of a fact shown when asking to forget it. */
 private const val FACT_PREVIEW = 80
+
+/**
+ * Backup and restore (the owner's alone): back Thrall up on the computer now, the backups there,
+ * a copy saved to this phone's Downloads, and putting one back (Thrall on the computer restarts).
+ */
+@Composable
+private fun BackupSection(connection: Connection, downloads: Downloads) {
+    val t = LocalTokens.current
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var listed by remember { mutableStateOf<Reply.BackupListed?>(null) }
+    var keys by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var restoring by remember { mutableStateOf<BackupItem?>(null) }
+    var waiting by remember { mutableStateOf(false) }
+    val load: suspend () -> Unit = {
+        val r = connection.request(Request.BackupList) as? Reply.BackupListed
+        listed = r
+        if (waiting && r != null && !r.making) {
+            waiting = false
+            note = r.failed ?: r.made?.let { "Backed up: $it" }
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { load() } }
+    // While one is being made, ask now and then until it's done.
+    LaunchedEffect(listed?.making) {
+        while (listed?.making == true) {
+            delay(BACKUP_POLL_MS)
+            runCatching { load() }
+        }
+    }
+    val l = listed ?: return
+    Section("Backup and restore")
+    Text(
+        "Chats, memory, skills, people, attached files and settings, in one zip on the computer. AI keys stay in the computer's keychain and are never in a backup.",
+        color = t.inkMuted,
+        fontSize = 13.sp,
+    )
+    note?.let { Text(it, color = t.ink, fontSize = 13.sp) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = keys, onCheckedChange = { keys = it })
+        Text("Include keys (for moving to a new PC; keep it private)", color = t.ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+    }
+    Button(
+        onClick = {
+            scope.launch {
+                try {
+                    waiting = true
+                    listed = connection.request(Request.BackupMake(keys)) as? Reply.BackupListed ?: listed
+                } catch (e: Exception) {
+                    waiting = false
+                    note = why(e)
+                }
+            }
+        },
+        enabled = !l.making,
+    ) { Text(if (l.making) "Backing up…" else "Back up now") }
+    if (l.folder.isNotBlank()) Text("On the computer in ${l.folder}", color = t.inkMuted, fontSize = 12.sp)
+    if (l.items.isEmpty()) Text("No backups yet.", color = t.inkMuted, fontSize = 13.sp)
+    for (b in l.items) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(DateUtils.getRelativeTimeSpanString(b.made).toString(), color = t.ink, fontSize = 14.sp)
+                Text(
+                    String.format(Locale.US, "%.1f MB", b.size / 1_048_576.0) + if (b.keys) " · holds keys" else "",
+                    color = if (b.keys) t.warn else t.inkMuted,
+                    fontSize = 12.sp,
+                )
+            }
+            TextButton(
+                enabled = busy == null,
+                onClick = {
+                    busy = b.name
+                    scope.launch {
+                        try {
+                            val copy = downloads.fetch(FileSource.Backup(b.name))
+                            note = withContext(Dispatchers.IO) { saveToPhone(context, copy, b.name) }
+                            copy.delete()
+                        } catch (e: Exception) {
+                            note = why(e)
+                        } finally {
+                            busy = null
+                        }
+                    }
+                },
+            ) { Text(if (busy == b.name) "Saving…" else "Save") }
+            TextButton(enabled = busy == null, onClick = { restoring = b }) { Text("Restore", color = t.danger) }
+        }
+    }
+    restoring?.let { b ->
+        Confirm(
+            "Put this backup back?",
+            "The chats, memory and settings on the computer are replaced with this backup's, then Thrall restarts. What's there now is kept in a before-restore folder. Anything Thrall is doing stops.",
+            "Restore",
+            onYes = {
+                scope.launch {
+                    try {
+                        note = "Checking the backup…"
+                        connection.request(Request.BackupRestore(b.name), RESTORE_TIMEOUT_MS)
+                        note = "Putting the backup back: Thrall restarts on the computer and the app reconnects."
+                    } catch (e: Exception) {
+                        note = why(e)
+                    }
+                }
+            },
+            onDone = { restoring = null },
+        )
+    }
+}
+
+/** How often the backup section asks whether a backup being made is done. */
+private const val BACKUP_POLL_MS = 2_000L
+
+/** How long putting a backup back may take to check and unpack on the computer. */
+private const val RESTORE_TIMEOUT_MS = 10 * 60 * 1000L
+
+/**
+ * Unleashed (the owner's alone): Thrall stops asking before acting in the owner's chats, except
+ * before wiping a disk. On needs UNLEASH typed; Chain him turns it off.
+ */
+@Composable
+private fun SafetySection(connection: Connection, initially: Boolean) {
+    val t = LocalTokens.current
+    val scope = rememberCoroutineScope()
+    val me by connection.me.collectAsState()
+    var on by remember(initially) { mutableStateOf(initially) }
+    // A change from elsewhere (the computer, /chain) shows here too.
+    LaunchedEffect(me?.unleashed) { me?.let { on = it.unleashed } }
+    var typing by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val set: (Boolean, String) -> Unit = { next, confirm ->
+        scope.launch {
+            try {
+                val r = connection.request(Request.SafetySet(next, confirm)) as? Reply.SafetyShown
+                on = r?.unleashed ?: next
+                note = if (on) "Unleashed: your chats don't ask now, except before wiping a disk." else "Chained: Thrall asks again."
+            } catch (e: Exception) {
+                note = why(e)
+            }
+        }
+    }
+    Section("Safety")
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Unleashed", color = t.ink, fontSize = 14.sp)
+            Text(
+                "Your chats stop asking, high-risk actions too. Wiping a disk still asks; system changes still need a backup.",
+                color = t.inkMuted,
+                fontSize = 12.sp,
+            )
+        }
+        if (on) {
+            Button(onClick = { set(false, "") }) { Text("Chain him") }
+        } else {
+            OutlinedButton(onClick = { typing = "" }) { Text("Unleash…", color = t.danger) }
+        }
+    }
+    note?.let { Text(it, color = if (on) t.danger else t.inkMuted, fontSize = 12.sp) }
+    typing?.let { text ->
+        AlertDialog(
+            onDismissRequest = { typing = null },
+            title = { Text("Unleash Thrall?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Your chats won't ask before deleting, stopping programs, restarting or installing. It's your computer and your risk. Type $UNLEASH_WORD to go on.")
+                    OutlinedTextField(value = text, onValueChange = { typing = it }, singleLine = true, placeholder = { Text(UNLEASH_WORD) })
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { set(true, text.trim()); typing = null }, enabled = text.trim() == UNLEASH_WORD) {
+                    Text("Unleash", color = t.danger)
+                }
+            },
+            dismissButton = { TextButton(onClick = { typing = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** What's typed to turn Unleashed on (the engine checks it too). */
+private const val UNLEASH_WORD = "UNLEASH"

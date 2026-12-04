@@ -77,12 +77,16 @@ data class QuestionItem(val text: String, val options: List<String> = emptyList(
 @Serializable
 data class ClientInfo(val kind: String, val name: String, val version: String)
 
+/** One backup in the computer's backups folder; [keys]: it holds keys, keep it private. */
+@Serializable
+data class BackupItem(val name: String, val size: Long = 0, val made: Long = 0, val keys: Boolean = false, val version: String = "")
+
 @Serializable
 data class EngineInfo(val version: String, val model: String = "")
 
 /** Who the engine acts for on this connection: [role] is `owner` (runs this Thrall) or `member`. */
 @Serializable
-data class UserInfo(val id: String, val name: String, val role: String = "") {
+data class UserInfo(val id: String, val name: String, val role: String = "", val unleashed: Boolean = false) {
     /** Runs this Thrall (an engine too old to say counts as the owner: it had nobody else). */
     val owner get() = role.isEmpty() || role == "owner"
 }
@@ -242,6 +246,10 @@ sealed class Request {
     @Serializable @SerialName("session.rename")
     data class SessionRename(val session: String, val title: String) : Request()
 
+    /** A chat as a Markdown document (answered by `session.exported`; the phone saves the text). */
+    @Serializable @SerialName("session.export")
+    data class SessionExport(val session: String) : Request()
+
     @Serializable @SerialName("session.pin")
     data class SessionPin(val session: String, @EncodeDefault val pinned: Boolean) : Request()
 
@@ -270,6 +278,26 @@ sealed class Request {
     /** A piece of that phone app (answered by `file.part`). */
     @Serializable @SerialName("app.get")
     data class AppGet(@EncodeDefault val offset: Long = 0) : Request()
+
+    /** The backups on the computer, newest first (owner only; answered by `backup.listed`). */
+    @Serializable @SerialName("backup.list")
+    data object BackupList : Request()
+
+    /** Back Thrall up now, in the background; [keys] also puts in the keys kept in its data folder. */
+    @Serializable @SerialName("backup.make")
+    data class BackupMake(@EncodeDefault val keys: Boolean = false) : Request()
+
+    /** A piece of a backup (answered by `file.part`). */
+    @Serializable @SerialName("backup.get")
+    data class BackupGet(val name: String, @EncodeDefault val offset: Long = 0) : Request()
+
+    /** Turn Unleashed on (needs [confirm] = UNLEASH) or off (Chain him). Answered by `safety.shown`. */
+    @Serializable @SerialName("safety.set")
+    data class SafetySet(val unleashed: Boolean, @EncodeDefault val confirm: String = "") : Request()
+
+    /** Put a backup back: the engine restarts with it. */
+    @Serializable @SerialName("backup.restore")
+    data class BackupRestore(val name: String) : Request()
 
     /** Take back the last turn and send its message again. */
     @Serializable @SerialName("turn.retry")
@@ -484,6 +512,21 @@ sealed class Reply {
     @Serializable @SerialName("app.latest")
     data class AppLatest(val release: AppRelease? = null) : Reply()
 
+    @Serializable @SerialName("safety.shown")
+    data class SafetyShown(val unleashed: Boolean = false) : Reply()
+
+    @Serializable @SerialName("backup.listed")
+    data class BackupListed(
+        val folder: String = "",
+        val items: List<BackupItem> = emptyList(),
+        val making: Boolean = false,
+        val made: String? = null,
+        val failed: String? = null,
+    ) : Reply()
+
+    @Serializable @SerialName("session.exported")
+    data class SessionExported(val name: String = "", val text: String = "", val path: String? = null) : Reply()
+
     @Serializable @SerialName("group.listed")
     data class GroupListed(val items: List<GroupInfo> = emptyList()) : Reply()
 
@@ -622,6 +665,10 @@ sealed class Event {
     @Serializable @SerialName("agent.completed")
     data class AgentCompleted(val agent: String, val title: String, val status: String, val summary: String) : Event()
 
+    /** Unleashed was switched on or off (sent to the owner, outside any session). */
+    @Serializable @SerialName("safety.changed")
+    data class SafetyChanged(val unleashed: Boolean) : Event()
+
     /** An event this version of the app doesn't show (never sent by the engine under this name). */
     @Serializable @SerialName("app.unknown")
     data object Unknown : Event()
@@ -636,13 +683,14 @@ object ProtocolTypes {
         "hello", "ping", "session.list", "session.open", "session.detach", "session.create", "home.get",
         "turn.send", "turn.interrupt", "permission.answer", "plan.decide", "question.answer", "session.watch_all",
         "folder.list", "folder.read", "file.get", "folder.places", "command.list", "command.run", "file.put",
-        "folder.create", "session.rename", "session.pin", "session.archive", "session.delete",
+        "folder.create", "session.rename", "session.export", "session.pin", "session.archive", "session.delete",
         "session.set_mode", "app.latest", "app.get",
         "session.move", "group.list", "group.create", "group.rename", "group.delete", "group.reorder",
         "home.clear", "heartbeat.get", "heartbeat.set", "heartbeat.run", "checkpoint.preview", "turn.rewind",
         "turn.retry", "turn.edit", "memory.list", "memory.forget", "skill.remove", "settings.get", "settings.set",
         "personality.get", "personality.set",
         "people.list", "people.key", "step.file.read",
+        "backup.list", "backup.make", "backup.get", "backup.restore", "safety.set",
     )
     val requestsLater = setOf(
         // Opening a file with its program happens in the computer's desktop app; the phone fetches it.
@@ -672,8 +720,8 @@ object ProtocolTypes {
         "folders.get", "folder.open",
         // Updates install through the computer's desktop app, from its Settings or tray.
         "update.install",
-        // Unleashed is switched in the computer's Settings → Safety for now (/chain works anywhere).
-        "safety.set",
+        // Showing a backup in its folder is for the computer's file manager; the phone saves a copy.
+        "backup.show",
         // The notebook is read and changed in the computer's Settings → Notebook for now.
         "notebook.list", "notebook.get", "notebook.save", "notebook.remove",
     )
@@ -681,7 +729,8 @@ object ProtocolTypes {
         "welcome", "pong", "ack", "error", "session.opened", "session.listed", "home.shown", "folder.listed",
         "folder.part", "file.part", "folder.places", "command.listed", "command.result", "file.saved",
         "folder.created", "app.latest", "group.listed", "heartbeat.shown", "checkpoint.shown", "turn.rewound",
-        "memory.listed", "settings.shown", "people.listed", "personality.shown",
+        "memory.listed", "settings.shown", "people.listed", "personality.shown", "backup.listed", "safety.shown",
+        "session.exported",
     )
     val repliesLater = setOf("experience.listed", "skill.shown", "skill.safer", "audio.transcribed", "phone.listed", "phone.pairing", "signin.code", "device.listed", "startup.shown", "provider.tested", "local.found", "folders.shown", "pc.requests", "people.chats", "people.chat", "safety.shown", "notebook.listed", "notebook.page")
     val eventsUsed = setOf(
@@ -689,7 +738,7 @@ object ProtocolTypes {
         "reasoning.delta", "message.completed", "step.started", "step.output", "step.completed",
         "permission.request", "permission.resolved", "plan.proposed", "plan.resolved", "question.ask",
         "question.resolved", "session.updated",
-        "status", "notice", "error", "agent.completed",
+        "status", "notice", "error", "agent.completed", "safety.changed",
     )
-    val eventsLater = setOf("tasks.updated", "agent.started", "memory.saved", "update.requested", "file.open", "pc.asked", "runner.call", "safety.changed")
+    val eventsLater = setOf("tasks.updated", "agent.started", "memory.saved", "update.requested", "file.open", "pc.asked", "runner.call")
 }

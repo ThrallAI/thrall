@@ -21,7 +21,8 @@ use thrall_tools::{Cancel, ToolOutput};
 use crate::checks::Track;
 use crate::constants::{
     ASK_THINKER, BACKGROUND_HELPER_NOTE, BACKGROUND_NOT_HERE, HELPER_PROMPT, HELPER_ROLE_HEADING,
-    LOOKING_HELPER_NOTE, MAX_HELPER_CALLS, SPLIT_DOER_NOTE,
+    LOOKING_HELPER_NOTE, MAX_HELPER_CALLS, SPLIT_DOER_NOTE, UNFILTERED_DESCRIPTION,
+    UNFILTERED_HELPER, UNFILTERED_PROMPT,
 };
 use crate::error::AgentError;
 use crate::state::{AppState, BackgroundTask};
@@ -36,6 +37,35 @@ pub(crate) struct Helping<'a> {
     pub kind: Option<&'a AgentType>,
     /// The step that started it, so clients list its steps under that one.
     pub step: Option<&'a str>,
+}
+
+/// The `unfiltered` helper type, when this person may have it: the owner, with an Abliteration
+/// key stored. No tools: it only writes, and Thrall acts on what comes back.
+pub(crate) fn unfiltered(state: &AppState) -> Option<AgentType> {
+    let owner = state.user_id == state.owner_id;
+    let key = crate::settings::stored_key(state, thrall_llm::constants::ABLITERATION_ID).is_some();
+    let model = state.config.agent.unfiltered_model.trim();
+    (owner && key && !model.is_empty()).then(|| AgentType {
+        name: UNFILTERED_HELPER.to_owned(),
+        description: UNFILTERED_DESCRIPTION.to_owned(),
+        tools: Some(Vec::new()),
+        read_only: true,
+        model: Some(model.to_owned()),
+        light: false,
+        prompt: UNFILTERED_PROMPT.to_owned(),
+        source: agents::AgentSource::BuiltIn,
+    })
+}
+
+/// Every helper type this person can use in `workspace`: the usual ones, plus `unfiltered` when
+/// they may have it (it can't be replaced by a file of the same name).
+pub(crate) fn helper_kinds(state: &AppState, workspace: &Path) -> Vec<AgentType> {
+    let mut all: Vec<AgentType> = agents::discover(state.my_dir().as_deref(), workspace)
+        .into_iter()
+        .filter(|a| a.name != UNFILTERED_HELPER)
+        .collect();
+    all.extend(unfiltered(state));
+    all
 }
 
 /// Count the helpers one reply of Thrall's started (for Settings: uses per type, and how often
@@ -99,13 +129,15 @@ pub(crate) fn delegate<'a>(
         let kind = if wanted.is_empty() {
             None
         } else {
-            match agents::find(state.my_dir().as_deref(), workspace, wanted) {
+            let kinds = helper_kinds(state, workspace);
+            match kinds
+                .iter()
+                .find(|a| a.name.eq_ignore_ascii_case(wanted))
+                .cloned()
+            {
                 Some(kind) => Some(kind),
                 None => {
-                    let names: Vec<String> = agents::discover(state.my_dir().as_deref(), workspace)
-                        .into_iter()
-                        .map(|a| a.name)
-                        .collect();
+                    let names: Vec<String> = kinds.into_iter().map(|a| a.name).collect();
                     return Ok(ToolOutput::error(format!(
                         "there's no helper type called {wanted}; use one of: {}",
                         names.join(", ")

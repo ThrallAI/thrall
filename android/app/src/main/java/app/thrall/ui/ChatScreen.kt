@@ -96,6 +96,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.TextStyle
 import app.thrall.chat.Attachment
 import app.thrall.chat.Attachments
+import app.thrall.chat.Fold
+import app.thrall.chat.Folded
 import app.thrall.chat.Follow
 import app.thrall.chat.Scroll
 import androidx.compose.runtime.derivedStateOf
@@ -272,7 +274,11 @@ fun ChatScreen(
     var jumped by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf(true) }
     var newBelow by remember { mutableStateOf(false) }
-    val rowCount by rememberUpdatedState(shown.rows.size)
+    // Each run of steps folds into one line; the blocks the person opened stay open.
+    val rows = remember(shown.rows) { Fold.rows(shown.rows) }
+    val answers = remember(shown.rows) { Fold.answers(shown.rows) }
+    var openSteps by remember { mutableStateOf(setOf<String>()) }
+    val rowCount by rememberUpdatedState(rows.size)
     val endInView by remember {
         derivedStateOf {
             val info = list.layoutInfo
@@ -292,23 +298,23 @@ fun ChatScreen(
             }
         }
     }
-    val last = shown.rows.lastOrNull()
-    LaunchedEffect(shown.loaded, shown.rows.size, (last as? ChatItem.Message)?.text?.length) {
-        if (shown.rows.isEmpty()) {
+    val last = (rows.lastOrNull() as? Folded.One)?.item
+    LaunchedEffect(shown.loaded, rows.size, (last as? ChatItem.Message)?.text?.length) {
+        if (rows.isEmpty()) {
             if (shown.loaded) jumped = true
             return@LaunchedEffect
         }
         when (Follow.next(shown.loaded, jumped, following, mine = (last as? ChatItem.Message)?.fromUser == true)) {
             Scroll.NONE -> {}
             Scroll.JUMP -> {
-                list.scrollToItem(shown.rows.lastIndex)
+                list.scrollToItem(rows.lastIndex)
                 list.scrollBy(list.belowEnd())
                 jumped = true
             }
             Scroll.FOLLOW -> {
                 following = true
                 newBelow = false
-                list.animateScrollToItem(shown.rows.lastIndex)
+                list.animateScrollToItem(rows.lastIndex)
                 list.animateScrollBy(list.belowEnd())
             }
             Scroll.MARK_NEW -> newBelow = true
@@ -325,6 +331,8 @@ fun ChatScreen(
             )
         }
         Header(title = shown.title.ifBlank { "New session" }, subtitle = folder, onBack = onBack, onSubtitle = onFolder) {
+            // The living mark: what Thrall is doing in this chat (his helmet when unleashed).
+            LivingMark(markActivity(shown.state), MARK_SIZE, extras.unleashed)
             ModeChip(shown.mode, extras.owner, onMode, onFullAuto = { askingFullAuto = true })
             when (shown.state) {
                 "working" -> Badge("Working", t.warn)
@@ -340,6 +348,24 @@ fun ChatScreen(
             TextButton(onClick = onFiles) { Text("Files", color = t.accent) }
         }
         ModeBar(shown, onMode, extras.onKeepMode)
+        if (extras.unleashed) {
+            Row(
+                Modifier.fillMaxWidth().background(t.accentSoft).padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("UNLEASHED", color = t.danger, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.sp)
+                Text(" Doesn't ask, except before wiping a disk.", color = t.ink, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            extras.onChain()
+                        } catch (e: Exception) {
+                            Toast.makeText(context, e.message ?: "Couldn't chain him.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }) { Text("Chain him", color = t.danger) }
+            }
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = list,
@@ -348,7 +374,18 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val lastMine = shown.rows.lastOrNull { it is ChatItem.Message && it.fromUser }?.key
-                items(shown.rows, key = { it.key }) { row ->
+                items(rows, key = { it.key }) { folded ->
+                    if (folded is Folded.Steps) {
+                        StepsBlock(
+                            folded,
+                            working = shown.state != "idle" && folded === rows.last(),
+                            open = folded.key in openSteps,
+                            files = files,
+                            onToggle = { openSteps = if (folded.key in openSteps) openSteps - folded.key else openSteps + folded.key },
+                        )
+                        return@items
+                    }
+                    val row = (folded as Folded.One).item
                     val menu = (row as? ChatItem.Message)?.takeIf { it.fromUser && connected }?.let { m ->
                         MessageMenu(
                             last = m.key == lastMine,
@@ -361,7 +398,7 @@ fun ChatScreen(
                             },
                         )
                     }
-                    ChatRow(row, connected, onAnswer, onDecide, onQuestion, files, shown.workspace, speaking == row.key, menu) { m -> speaker.toggle(m.key, m.text) }
+                    ChatRow(row, connected, onAnswer, onDecide, onQuestion, files, shown.workspace, speaking == row.key, menu, answer = row.key in answers) { m -> speaker.toggle(m.key, m.text) }
                 }
                 // Typed while offline: shown as waiting, sent when Thrall's back (✕ takes one back).
                 items(extras.queued, key = { it.id }) { q ->
@@ -388,8 +425,8 @@ fun ChatScreen(
                         newBelow = false
                         following = true
                         scope.launch {
-                            if (shown.rows.isNotEmpty()) {
-                                list.animateScrollToItem(shown.rows.lastIndex)
+                            if (rows.isNotEmpty()) {
+                                list.animateScrollToItem(rows.lastIndex)
                                 list.animateScrollBy(list.belowEnd())
                             }
                         }
@@ -455,6 +492,10 @@ class ChatExtras(
     val onFullAuto: (until: String, minutes: Int?) -> Unit = { _, _ -> },
     /** The offer to go back to Ask was turned down. */
     val onKeepMode: () -> Unit = {},
+    /** Unleashed is on: Thrall doesn't ask before acting (the owner's chats). */
+    val unleashed: Boolean = false,
+    /** Chain him: turn Unleashed off. */
+    val onChain: suspend () -> Unit = {},
 )
 
 /**
@@ -522,6 +563,8 @@ private fun ChatRow(
     folder: String?,
     beingRead: Boolean,
     menu: MessageMenu?,
+    /** Thrall's last reply in its turn: only that one gets Read aloud. */
+    answer: Boolean,
     onRead: (ChatItem.Message) -> Unit,
 ) {
     val t = LocalTokens.current
@@ -571,7 +614,7 @@ private fun ChatRow(
                 // An empty reply (the turn ended on a step) has nothing to read aloud or copy.
                 if (!item.streaming && item.text.isNotBlank()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text(
+                        if (answer || beingRead) Text(
                             if (beingRead) "■ Stop reading" else "🔊 Read aloud",
                             color = if (beingRead) t.accent else t.inkMuted,
                             fontSize = 12.sp,
@@ -589,10 +632,7 @@ private fun ChatRow(
         }
         is ChatItem.Step -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Step(item)
-            Attached(item.files, files)
-            // Files it wrote anywhere on the computer; without them, the one it changed in the folder.
-            if (item.saved.isNotEmpty()) SavedFiles(item, files)
-            else item.changed?.takeIf { item.status == "ok" }?.let { ChangedFile(it, files) }
+            StepFiles(item, files)
         }
         is ChatItem.Waiting -> if (item.questions.isNotEmpty()) Questions(item, connected, onQuestion) else Waiting(item, connected, onAnswer, onDecide)
         is ChatItem.Note -> Text(item.text, color = if (item.warning) t.warn else t.inkMuted, fontSize = 13.sp)
@@ -606,6 +646,55 @@ private fun ChatRow(
             Text(item.command, color = t.accent, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
             Markdown(item.markdown, onPath = openPath, pathOf = pathOf)
         }
+    }
+}
+
+/** What a step made or saved: pictures and file cards. */
+@Composable
+private fun StepFiles(item: ChatItem.Step, files: FileActions) {
+    Attached(item.files, files)
+    // Files it wrote anywhere on the computer; without them, the one it changed in the folder.
+    if (item.saved.isNotEmpty()) SavedFiles(item, files)
+    else item.changed?.takeIf { item.status == "ok" }?.let { ChangedFile(it, files) }
+}
+
+/**
+ * A run of Thrall's steps folded into one line ("Working… · latest step", then "Worked · 12
+ * steps"); a tap opens the full list. Pictures and file cards stay in sight under it.
+ */
+@Composable
+private fun StepsBlock(block: Folded.Steps, working: Boolean, open: Boolean, files: FileActions, onToggle: () -> Unit) {
+    val t = LocalTokens.current
+    val line = Fold.line(block.steps, working)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (line.working) "◐" else if (open) "▾" else "▸",
+                    color = if (line.working) t.accent else t.inkMuted,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+                Text(
+                    if (line.working) Fold.WORKING else Fold.WORKED,
+                    color = if (line.working) t.accent else t.ink,
+                    fontSize = 13.sp,
+                )
+                Text(
+                    " · " + line.text,
+                    color = t.inkMuted,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (line.failed > 0) Text(" · ${line.failed} ${Fold.FAILED}", color = t.danger, fontSize = 13.sp)
+            }
+            if (open) block.steps.forEach { Step(it) }
+        }
+        block.steps.forEach { StepFiles(it, files) }
     }
 }
 
@@ -1225,3 +1314,6 @@ private fun LazyListState.belowEnd(): Float {
     val seen = layoutInfo.visibleItemsInfo.lastOrNull() ?: return 0f
     return (seen.offset + seen.size - layoutInfo.viewportEndOffset).coerceAtLeast(0).toFloat()
 }
+
+/** The living mark's size in the chat's header. */
+private val MARK_SIZE = 28.dp

@@ -111,8 +111,9 @@ fn system_change(command: &str, workspace: &Path) -> bool {
 
 /// Whether the command installs something from a place that isn't the official one: a web or git
 /// address, another index or registry, a package file, a source flag naming an unofficial
-/// source, a local folder, an npm `user/repo` shorthand, or a requirements file naming any of
-/// these (or that can't be read to check).
+/// source, an npm `user/repo` shorthand, or a requirements file naming any of these (or that
+/// can't be read to check). A folder on this computer (`pip install -e .`, `cargo install --path
+/// .`) is the person's own code: an everyday install, not an unofficial one (user, 16 Nov).
 fn custom_source_install(command: &str, workspace: &Path) -> bool {
     let lower = command.to_lowercase();
     if !INSTALL_PIECES.iter().any(|r| lower.contains(r)) {
@@ -156,8 +157,8 @@ fn local_place(word: &str) -> bool {
         || full_path(word)
 }
 
-/// Whether one command of a chain installs with pip, npm's family or cargo from a local folder,
-/// a `user/repo` shorthand, or a requirements file that isn't all official.
+/// Whether one command of a chain installs with pip, npm's family or cargo from a `user/repo`
+/// shorthand, or a requirements file that isn't all official.
 fn unofficial_packages(one: &str, workspace: &Path) -> bool {
     let words = cased_words(one);
     let lower: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
@@ -179,12 +180,11 @@ fn unofficial_packages(one: &str, workspace: &Path) -> bool {
             if requirements_unofficial(&workspace.join(words[i]), 0) {
                 return true;
             }
-        } else if LOCAL_INSTALL_FLAGS.contains(&words[i - 1]) {
-            // Case kept: npm's -E is --save-exact, pip's -e is a folder.
-            return true;
+        } else if LOCAL_INSTALL_FLAGS.contains(&words[i - 1]) || local_place(word) {
+            // A folder on this computer (case kept: npm's -E is --save-exact, pip's -e a folder).
         } else if skip || word.starts_with('-') {
             // A flag, or the folder after one like --target.
-        } else if local_place(word) || (npm && word.contains('/') && !word.starts_with('@')) {
+        } else if npm && word.contains('/') && !word.starts_with('@') {
             return true;
         }
         skip = INSTALL_VALUE_FLAGS.contains(&word.as_str());
@@ -193,8 +193,9 @@ fn unofficial_packages(one: &str, workspace: &Path) -> bool {
 }
 
 /// Whether a pip requirements file names an unofficial place: another index, a web or git
-/// address, a package file, a local folder, or another such file. One that can't be read (not
-/// there yet, too big, too deep) counts as unofficial, as what it installs can't be seen.
+/// address, a package file, or another such file. A local folder (`-e .`, `./tool`) is the
+/// person's own code and counts as official. One that can't be read (not there yet, too big,
+/// too deep) counts as unofficial, as what it installs can't be seen.
 fn requirements_unofficial(file: &Path, depth: usize) -> bool {
     if depth >= REQUIREMENTS_DEPTH_MAX {
         return true;
@@ -220,8 +221,6 @@ fn requirements_unofficial(file: &Path, depth: usize) -> bool {
         let first = words.first().map(|w| w.to_lowercase()).unwrap_or_default();
         INSTALL_CUSTOM_SOURCES.iter().any(|r| lower.contains(r))
             || PIP_SOURCE_FLAGS.contains(&first.as_str())
-            || LOCAL_INSTALL_FLAGS.contains(&first.as_str())
-            || local_place(&first)
             || (PIP_REQUIREMENT_FLAGS.contains(&first.as_str())
                 && words
                     .get(1)
@@ -903,6 +902,17 @@ mod tests {
             "winget install 9NBLGGH4NNS1 -s msstore",
             "choco install git",
             "Install-Module PSReadLine -Repository PSGallery",
+            // Every package manager's add is an install like npm's (user, 16 Nov).
+            "yarn add left-pad",
+            "pnpm add left-pad",
+            "bun add left-pad",
+            "uv add requests",
+            // A folder on this computer is the person's own code (user, 16 Nov).
+            "pip install .",
+            "pip install -e .",
+            "python -m pip install ..\\tool",
+            "npm install ./folder",
+            "cargo install --path .",
         ] {
             assert_eq!(shell_risk(command, &ws), Risk::Medium, "{command}");
             assert!(
@@ -933,11 +943,6 @@ mod tests {
             "Install-Module pkg -Repository MyFeed",
             "npm i me/pkg",
             "yarn add me/pkg#main",
-            "pip install .",
-            "pip install -e .",
-            "python -m pip install ..\\tool",
-            "npm install ./folder",
-            "cargo install --path .",
             "pip install -r requirements-that-are-not-there.txt",
         ] {
             assert_eq!(shell_risk(command, &ws), Risk::High, "{command}");
@@ -975,11 +980,12 @@ mod tests {
         }
         let risk = |file: &str| shell_risk(&format!("pip install -r {file}"), &ws);
         assert_eq!(risk("plain.txt"), Risk::Medium);
+        assert_eq!(risk("folder.txt"), Risk::Medium);
         assert_eq!(
             shell_risk("pip install -c plain.txt requests", &ws),
             Risk::Medium
         );
-        for file in ["index.txt", "git.txt", "folder.txt", "nested.txt"] {
+        for file in ["index.txt", "git.txt", "nested.txt"] {
             assert_eq!(risk(file), Risk::High, "{file}");
         }
         std::fs::remove_dir_all(&ws).unwrap();

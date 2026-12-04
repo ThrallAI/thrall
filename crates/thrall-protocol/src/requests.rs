@@ -96,6 +96,15 @@ pub enum Request {
         /// True to archive, false to bring it back.
         archived: bool,
     },
+    /// A session as a Markdown document (what was said and the steps Thrall took). Answered by
+    /// `session.exported`. From the desktop app or the terminal on the computer Thrall runs on,
+    /// it's also saved in the exports folder (`folders.exports`, else `Documents\Thrall
+    /// Exports`); elsewhere the app saves the text itself.
+    #[serde(rename = "session.export")]
+    SessionExport {
+        /// Session id.
+        session: String,
+    },
     /// Rename a session. Answered by `ack`; attached clients get `session.updated`.
     #[serde(rename = "session.rename")]
     SessionRename {
@@ -773,6 +782,38 @@ pub enum Request {
         #[serde(default)]
         offset: u64,
     },
+    /// The backups in the backups folder, newest first (owner only). Answered by
+    /// `backup.listed`.
+    #[serde(rename = "backup.list")]
+    BackupList {},
+    /// Back up Thrall now: chats, memory, skills, people, attached files and settings, in one zip
+    /// in the backups folder (owner only). It's made in the background: answered at once by
+    /// `backup.listed` with `making`; ask `backup.list` until `making` is gone (`made` names it,
+    /// or `failed` says why not).
+    #[serde(rename = "backup.make")]
+    BackupMake {
+        /// Also put in the keys Thrall keeps in its data folder (MCP servers' keys, the access
+        /// token, paired phones and PCs), for moving to a new PC. Off: they're left out.
+        #[serde(default)]
+        keys: bool,
+    },
+    /// Read a backup, a piece at a time, to save it on this device (owner only). Answered by
+    /// `file.part` (`file` is the backup's name).
+    #[serde(rename = "backup.get")]
+    BackupGet {
+        /// The backup's name, from `backup.listed`.
+        name: String,
+        /// Where to start, in bytes.
+        #[serde(default)]
+        offset: u64,
+    },
+    /// Show a backup in its folder on this computer (owner, desktop app only). Answered by `ack`.
+    #[serde(rename = "backup.show")]
+    BackupShow {
+        /// The backup's name, from `backup.listed`; empty for the folder itself.
+        #[serde(default)]
+        name: String,
+    },
     /// Turn Unleashed on or off (owner only): on, the owner's chats stop asking, even about
     /// high-risk actions, except wiping or formatting a disk. Turning it on needs `confirm` to be
     /// `UNLEASH` (typed by the person); turning it off (Chain him) never does. Answered by
@@ -784,6 +825,14 @@ pub enum Request {
         /// `UNLEASH` to turn it on.
         #[serde(default)]
         confirm: String,
+    },
+    /// Put a backup back (owner only): Thrall checks it, keeps what's there now in a
+    /// `before-restore-…` folder, and restarts with the backup's chats, memory and settings.
+    /// Answered by `ack`, then the engine stops (the desktop app starts it again).
+    #[serde(rename = "backup.restore")]
+    BackupRestore {
+        /// The backup's name, from `backup.listed`.
+        name: String,
     },
 }
 
@@ -798,6 +847,7 @@ impl Request {
             Self::SessionDetach { .. } => "session.detach",
             Self::SessionList { .. } => "session.list",
             Self::SessionArchive { .. } => "session.archive",
+            Self::SessionExport { .. } => "session.export",
             Self::SessionRename { .. } => "session.rename",
             Self::SessionSetMode { .. } => "session.set_mode",
             Self::SessionPin { .. } => "session.pin",
@@ -884,6 +934,11 @@ impl Request {
             Self::FolderCreate { .. } => "folder.create",
             Self::AppLatest {} => "app.latest",
             Self::AppGet { .. } => "app.get",
+            Self::BackupList {} => "backup.list",
+            Self::BackupMake { .. } => "backup.make",
+            Self::BackupGet { .. } => "backup.get",
+            Self::BackupShow { .. } => "backup.show",
+            Self::BackupRestore { .. } => "backup.restore",
             Self::SafetySet { .. } => "safety.set",
         }
     }
@@ -1365,6 +1420,34 @@ pub enum Reply {
         /// Unleashed is on.
         unleashed: bool,
     },
+    /// Answer to `session.export`.
+    #[serde(rename = "session.exported")]
+    SessionExported {
+        /// A file name for it (`<chat title> <date>.md`).
+        name: String,
+        /// The Markdown.
+        text: String,
+        /// Where it was saved on the computer Thrall runs on; none: the app saves `text` itself.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+    },
+    /// Answer to `backup.list` and `backup.make`.
+    #[serde(rename = "backup.listed")]
+    BackupListed {
+        /// The backups folder, on the computer Thrall runs on.
+        folder: String,
+        /// The backups there, newest first.
+        items: Vec<BackupItem>,
+        /// A backup is being made now (ask again with `backup.list` to see when it's done).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        making: bool,
+        /// The last backup made since Thrall started.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        made: Option<String>,
+        /// Why the last backup failed, if it did.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        failed: Option<String>,
+    },
     /// Answer to `file.get`: one piece of a file.
     #[serde(rename = "file.part")]
     FilePart {
@@ -1438,6 +1521,23 @@ pub struct PhoneInfo {
 
 fn phone_kind() -> String {
     "phone".to_owned()
+}
+
+/// One backup in the backups folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BackupItem {
+    /// Its file name (`thrall-backup-2026-11-16-1430.zip`).
+    pub name: String,
+    /// Its size in bytes.
+    pub size: u64,
+    /// When it was made, Unix ms.
+    pub made: i64,
+    /// It holds keys (made for moving to a new PC): keep it private.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keys: bool,
+    /// The Thrall version that made it.
+    #[serde(default)]
+    pub version: String,
 }
 
 /// A PC asking to join as someone's companion.

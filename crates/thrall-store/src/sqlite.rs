@@ -58,6 +58,46 @@ impl SqliteStore {
     }
 }
 
+/// Copy the database at `db` into a new file `out`, whole and consistent, even while the engine
+/// is using it (SQLite's `VACUUM INTO`). `out` must not exist yet.
+pub async fn copy_database(db: &Path, out: &Path) -> Result<(), StoreError> {
+    let options = SqliteConnectOptions::new()
+        .filename(db)
+        .read_only(true)
+        .busy_timeout(Duration::from_millis(SQLITE_BUSY_TIMEOUT_MS));
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await?;
+    let target = out.to_string_lossy().into_owned();
+    let done = sqlx::query("VACUUM INTO ?1")
+        .bind(target)
+        .execute(&pool)
+        .await;
+    pool.close().await;
+    done?;
+    Ok(())
+}
+
+/// The database at `db` opens as a Thrall database (it has the tables Thrall keeps chats in).
+pub async fn is_thrall_database(db: &Path) -> bool {
+    let options = SqliteConnectOptions::new().filename(db).read_only(true);
+    let Ok(pool) = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await
+    else {
+        return false;
+    };
+    let found: Result<i64, _> = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('sessions', 'events')",
+    )
+    .fetch_one(&pool)
+    .await;
+    pool.close().await;
+    found.is_ok_and(|n| n == 2)
+}
+
 fn to_i64(value: u64) -> Result<i64, StoreError> {
     i64::try_from(value).map_err(|_| StoreError::Corrupt(format!("{value} is too large to store")))
 }

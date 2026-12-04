@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 
-import { COLLAPSED_KEY } from "../constants";
+import { COLLAPSED_KEY, EXPORT_CHAT } from "../constants";
 import type { GroupInfo } from "../protocol";
 import { shownTheme, type Theme } from "../theme";
 import type { Activity } from "../transcript";
@@ -121,6 +121,7 @@ export interface SessionActions {
   onPin: (id: string, pinned: boolean) => void;
   onMove: (id: string, group: string | null) => void;
   onMoveFolder: (id: string, folder: string) => void;
+  onExport: (id: string) => void;
   loadArchived: () => Promise<Session[]>;
   onCreateGroup: (name: string) => void;
   onRenameGroup: (group: string, name: string) => void;
@@ -136,6 +137,7 @@ export function Sidebar({
   current,
   unread,
   activity,
+  unleashed = false,
   open,
   onNew,
   theme,
@@ -150,6 +152,8 @@ export function Sidebar({
   current: string | null;
   unread: Set<string>;
   activity: Activity;
+  /** Unleashed is on: the mark is Thrall himself. */
+  unleashed?: boolean;
   open: boolean;
   onNew: () => void;
   theme: Theme;
@@ -457,7 +461,7 @@ export function Sidebar({
   return (
     <nav className={`sidebar${open ? " is-open" : ""}`} aria-label="Sessions">
       <div className="brand">
-        <LivingMark activity={activity} size={SIDEBAR_MARK_PX} />
+        <LivingMark activity={activity} size={SIDEBAR_MARK_PX} unleashed={unleashed} />
         <div className="brand-words">
           <span className="th-wordmark">Thrall</span>
           <span className={`th-readout${busy ? " is-busy" : ""}`} aria-live="polite">
@@ -740,6 +744,16 @@ export function Sidebar({
               </button>
             </>
           )}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              actions.onExport(menu.session.session);
+              setMenu(null);
+            }}
+          >
+            {EXPORT_CHAT}
+          </button>
           <button
             type="button"
             role="menuitem"

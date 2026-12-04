@@ -39,7 +39,9 @@ import app.thrall.data.UpdateState
 import app.thrall.ui.LockScreen
 import app.thrall.ui.PhoneMenu
 import app.thrall.ui.SessionActions
+import app.thrall.ui.saveTextToPhone
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -287,6 +289,15 @@ private fun Main(app: ThrallApp, connected: Boolean) {
                     onNewGroup = model::newGroup,
                     onRenameGroup = model::renameGroup,
                     onDeleteGroup = model::deleteGroup,
+                    onExport = { id ->
+                        scope.launch {
+                            val note = model.export(id).fold(
+                                onSuccess = { e -> withContext(Dispatchers.IO) { saveTextToPhone(context, e.name, e.text) } },
+                                onFailure = { it.message ?: "Couldn't export the chat." },
+                            )
+                            Toast.makeText(context, note, Toast.LENGTH_LONG).show()
+                        }
+                    },
                 ),
                 menu = PhoneMenu(
                     lockOn = lockOn,
@@ -356,7 +367,7 @@ private fun Main(app: ThrallApp, connected: Boolean) {
                         }
                     },
                 )
-                SettingsScreen(app.connection, owner, about, onBack = pop)
+                SettingsScreen(app.connection, owner, about, app.downloads, onBack = pop)
             }
         }
         is Screen.Chat -> {
@@ -407,6 +418,8 @@ private fun Main(app: ThrallApp, connected: Boolean) {
                     previewRewind = model::previewRewind,
                     onRewind = model::rewind,
                     owner = owner,
+                    unleashed = me?.unleashed == true,
+                    onChain = { app.connection.request(Request.SafetySet(false)) },
                     onFullAuto = { until, minutes ->
                         // A third check after the phone lock and the app lock.
                         app.lock.confirm(chatActivity, "Switch on Full auto") { problem ->

@@ -55,6 +55,41 @@
         "sha256"
       ]
     },
+    "BackupItem": {
+      "description": "One backup in the backups folder.",
+      "type": "object",
+      "properties": {
+        "keys": {
+          "description": "It holds keys (made for moving to a new PC): keep it private.",
+          "type": "boolean"
+        },
+        "made": {
+          "description": "When it was made, Unix ms.",
+          "type": "integer",
+          "format": "int64"
+        },
+        "name": {
+          "description": "Its file name (`thrall-backup-2026-11-16-1430.zip`).",
+          "type": "string"
+        },
+        "size": {
+          "description": "Its size in bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "version": {
+          "description": "The Thrall version that made it.",
+          "type": "string",
+          "default": ""
+        }
+      },
+      "required": [
+        "name",
+        "size",
+        "made"
+      ]
+    },
     "BlockedPcInfo": {
       "description": "A PC blocked from asking to join.",
       "type": "object",
@@ -3075,6 +3110,80 @@
           ]
         },
         {
+          "description": "Answer to `session.export`.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "A file name for it (`<chat title> <date>.md`).",
+              "type": "string"
+            },
+            "path": {
+              "description": "Where it was saved on the computer Thrall runs on; none: the app saves `text` itself.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "text": {
+              "description": "The Markdown.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "session.exported"
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "text"
+          ]
+        },
+        {
+          "description": "Answer to `backup.list` and `backup.make`.",
+          "type": "object",
+          "properties": {
+            "failed": {
+              "description": "Why the last backup failed, if it did.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "folder": {
+              "description": "The backups folder, on the computer Thrall runs on.",
+              "type": "string"
+            },
+            "items": {
+              "description": "The backups there, newest first.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/BackupItem"
+              }
+            },
+            "made": {
+              "description": "The last backup made since Thrall started.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "making": {
+              "description": "A backup is being made now (ask again with `backup.list` to see when it's done).",
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "backup.listed"
+            }
+          },
+          "required": [
+            "type",
+            "folder",
+            "items"
+          ]
+        },
+        {
           "description": "Answer to `file.get`: one piece of a file.",
           "type": "object",
           "properties": {
@@ -3310,6 +3419,24 @@
             "type",
             "session",
             "archived"
+          ]
+        },
+        {
+          "description": "A session as a Markdown document (what was said and the steps Thrall took). Answered by\n`session.exported`. From the desktop app or the terminal on the computer Thrall runs on,\nit's also saved in the exports folder (`folders.exports`, else `Documents\\Thrall\nExports`); elsewhere the app saves the text itself.",
+          "type": "object",
+          "properties": {
+            "session": {
+              "description": "Session id.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "session.export"
+            }
+          },
+          "required": [
+            "type",
+            "session"
           ]
         },
         {
@@ -5118,6 +5245,80 @@
           ]
         },
         {
+          "description": "The backups in the backups folder, newest first (owner only). Answered by\n`backup.listed`.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "backup.list"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Back up Thrall now: chats, memory, skills, people, attached files and settings, in one zip\nin the backups folder (owner only). It's made in the background: answered at once by\n`backup.listed` with `making`; ask `backup.list` until `making` is gone (`made` names it,\nor `failed` says why not).",
+          "type": "object",
+          "properties": {
+            "keys": {
+              "description": "Also put in the keys Thrall keeps in its data folder (MCP servers' keys, the access\ntoken, paired phones and PCs), for moving to a new PC. Off: they're left out.",
+              "type": "boolean",
+              "default": false
+            },
+            "type": {
+              "type": "string",
+              "const": "backup.make"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Read a backup, a piece at a time, to save it on this device (owner only). Answered by\n`file.part` (`file` is the backup's name).",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "The backup's name, from `backup.listed`.",
+              "type": "string"
+            },
+            "offset": {
+              "description": "Where to start, in bytes.",
+              "type": "integer",
+              "format": "uint64",
+              "default": 0,
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "backup.get"
+            }
+          },
+          "required": [
+            "type",
+            "name"
+          ]
+        },
+        {
+          "description": "Show a backup in its folder on this computer (owner, desktop app only). Answered by `ack`.",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "The backup's name, from `backup.listed`; empty for the folder itself.",
+              "type": "string",
+              "default": ""
+            },
+            "type": {
+              "type": "string",
+              "const": "backup.show"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
           "description": "Turn Unleashed on or off (owner only): on, the owner's chats stop asking, even about\nhigh-risk actions, except wiping or formatting a disk. Turning it on needs `confirm` to be\n`UNLEASH` (typed by the person); turning it off (Chain him) never does. Answered by\n`safety.shown`; every connection of the owner also gets `safety.changed`.",
           "type": "object",
           "properties": {
@@ -5138,6 +5339,24 @@
           "required": [
             "type",
             "unleashed"
+          ]
+        },
+        {
+          "description": "Put a backup back (owner only): Thrall checks it, keeps what's there now in a\n`before-restore-…` folder, and restarts with the backup's chats, memory and settings.\nAnswered by `ack`, then the engine stops (the desktop app starts it again).",
+          "type": "object",
+          "properties": {
+            "name": {
+              "description": "The backup's name, from `backup.listed`.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "backup.restore"
+            }
+          },
+          "required": [
+            "type",
+            "name"
           ]
         }
       ],

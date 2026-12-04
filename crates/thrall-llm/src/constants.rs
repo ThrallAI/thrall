@@ -92,7 +92,18 @@ pub const DIRECT_SUPPLIERS: &[crate::direct::DirectSupplier] = &[
         key_env_var: "ELEVENLABS_API_KEY",
         max_tokens_field: None,
     },
+    crate::direct::DirectSupplier {
+        id: ABLITERATION_ID,
+        name: "Abliteration",
+        base_url: "https://api.abliteration.ai/v1",
+        key_env_var: "ABLITERATION_API_KEY",
+        max_tokens_field: Some("max_tokens"),
+    },
 ];
+
+/// Abliteration's supplier id: open models with their refusals taken out, used by the
+/// `unfiltered` helper.
+pub const ABLITERATION_ID: &str = "abliteration";
 
 /// ElevenLabs' supplier id (voices only).
 pub const ELEVENLABS_ID: &str = "elevenlabs";
