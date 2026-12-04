@@ -3676,7 +3676,7 @@ async fn home_moves_out_of_the_data_folder_into_the_working_folder() {
 
 #[test]
 fn a_home_folder_name_keeps_only_plain_characters() {
-    assert_eq!(thrall_agent::home::folder_name(" Tiff: <mum> "), "Tiff mum");
+    assert_eq!(thrall_agent::home::folder_name(" Sam: <mum> "), "Sam mum");
     assert_eq!(thrall_agent::home::folder_name("../.."), "");
 }
 
