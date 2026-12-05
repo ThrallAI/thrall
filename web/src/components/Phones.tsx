@@ -235,7 +235,7 @@ export function Phones({
             <Row
               key={p.phone}
               label={p.name}
-              hint={[`Added ${when(p.added)}`, p.last_seen ? `last connected ${when(p.last_seen)}` : "not connected since"].join(" · ")}
+              hint={[`Added ${when(p.added)}`, p.last_seen ? `last connected ${when(p.last_seen)}` : "not connected yet"].join(" · ")}
             >
               {p.connected ? <span className="th-badge is-ok">Connected</span> : null}
               {people.length > 1 ? (

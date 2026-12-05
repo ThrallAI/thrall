@@ -1737,6 +1737,13 @@
           "type": "boolean",
           "default": false
         },
+        "pcs": {
+          "description": "How many PCs joined as theirs.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "minimum": 0
+        },
         "person": {
           "description": "Their id.",
           "type": "string"

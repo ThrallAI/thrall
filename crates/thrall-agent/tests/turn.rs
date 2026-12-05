@@ -370,7 +370,7 @@ async fn tools_run_and_their_results_go_back_to_the_model() {
         } => Some((*status, summary.clone())),
         _ => None,
     });
-    assert_eq!(step, Some((StepStatus::Ok, "1 entries".into())));
+    assert_eq!(step, Some((StepStatus::Ok, "1 entry".into())));
 
     // The second call carried the tool call and its result.
     let second = provider.seen.lock().unwrap()[1].clone();

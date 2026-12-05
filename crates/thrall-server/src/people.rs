@@ -35,6 +35,8 @@ pub async fn listed(shared: &Shared, since: Option<i64>) -> Result<Reply, AgentE
         };
         items.push(PersonInfo {
             phones: shared.remote.phone_count(&p.id, &state.owner_id),
+            pcs: u32::try_from(shared.remote.pcs_of(&p.id, &state.owner_id).len())
+                .unwrap_or(u32::MAX),
             spent: state.store.spent_since(&p.id, since.unwrap_or(0)).await?,
             own_key: p.own_key,
             key_set,

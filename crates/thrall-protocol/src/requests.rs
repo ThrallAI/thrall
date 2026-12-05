@@ -1593,6 +1593,9 @@ pub struct PersonInfo {
     /// How many phones are paired to them.
     #[serde(default)]
     pub phones: u32,
+    /// How many PCs joined as theirs.
+    #[serde(default)]
+    pub pcs: u32,
     /// What their turns have cost (USD) since `people.list`'s `since`. Only what was recorded
     /// with a price counts.
     #[serde(default)]
