@@ -13,6 +13,8 @@ const UNLEASHED_GRID = 41;
 const SMALL_GRID = 15;
 const SMALL_BELOW_PX = 48;
 const DOT_RADIUS = 0.36;
+/** At this many screen pixels per dot or fewer, dots are drawn as squares (a 2-3 pixel circle smears). */
+const SQUARE_DOTS_UP_TO = 3;
 
 type Dot = ["off" | "ink" | "acc" | "ok" | "err", number];
 
@@ -202,7 +204,6 @@ export function LivingMark({ activity, size, unleashed = false }: { activity: Ac
     if (!ctx) return;
     const n = size < SMALL_BELOW_PX ? SMALL_GRID : unleashed ? UNLEASHED_GRID : LARGE_GRID;
     const cell = 2 / n;
-    const step = size / n;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const began = performance.now();
     let frame = 0;
@@ -218,13 +219,19 @@ export function LivingMark({ activity, size, unleashed = false }: { activity: Ac
     picked.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
     const draw = (now: number) => {
+      // Drawn in real screen pixels (Windows scaling included), with every dot a whole number
+      // of pixels wide and starting on a pixel: a dot 2.6 pixels wide smears into its neighbours.
       const dpr = window.devicePixelRatio || 1;
-      if (cv.width !== Math.round(size * dpr)) {
-        cv.width = Math.round(size * dpr);
-        cv.height = Math.round(size * dpr);
+      const px = Math.round(size * dpr);
+      if (cv.width !== px) {
+        cv.width = px;
+        cv.height = px;
       }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, size, size);
+      const step = Math.max(1, Math.floor(px / n));
+      const off = Math.floor((px - step * n) / 2);
+      const square = step <= SQUARE_DOTS_UP_TO;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, px, px);
       const t = still ? 1.2 : (now - began) / 1000;
       const at = unleashedAt.current;
       const since = still || at === null ? Infinity : (now - at) / 1000;
@@ -238,9 +245,14 @@ export function LivingMark({ activity, size, unleashed = false }: { activity: Ac
           const [kind, strength] = helmet ? unleashedDot(activity, u, v, t, cell, since) : dot(activity, u, v, t, cell, still);
           ctx.globalAlpha = kind === "off" ? 1 : Math.max(0.15, strength);
           ctx.fillStyle = palette[kind];
-          ctx.beginPath();
-          ctx.arc(step * (i + 0.5), step * (j + 0.5), Math.max(step * DOT_RADIUS, 0.45), 0, Math.PI * 2);
-          ctx.fill();
+          if (square) {
+            // One pixel of gap, the rest dot.
+            ctx.fillRect(off + step * i, off + step * j, Math.max(1, step - 1), Math.max(1, step - 1));
+          } else {
+            ctx.beginPath();
+            ctx.arc(off + step * (i + 0.5), off + step * (j + 0.5), step * DOT_RADIUS, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
       ctx.globalAlpha = 1;
