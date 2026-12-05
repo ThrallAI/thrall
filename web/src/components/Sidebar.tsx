@@ -13,7 +13,7 @@ import type { Session } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ACTIVITY_LABELS, LivingMark } from "./LivingMark";
 
-const SIDEBAR_MARK_PX = 48;
+const SIDEBAR_MARK_PX = 82;
 const NO_FOLDER = "";
 const MENU_WIDTH_PX = 220;
 const MENU_HEIGHT_PX = 320;
