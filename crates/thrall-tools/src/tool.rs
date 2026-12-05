@@ -294,6 +294,11 @@ pub fn cap(text: String, max_chars: usize) -> String {
     format!("{kept}\n… [{dropped} more characters cut]")
 }
 
+/// `n` with the right word for it: "1 entry", "3 entries".
+pub(crate) fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

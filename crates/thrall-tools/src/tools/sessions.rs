@@ -390,7 +390,7 @@ impl Tool for SessionRead {
             let shown = picked.len();
             ToolOutput::ok(
                 cap(format!("{head}\n{body}"), SESSION_READ_MAX_CHARS),
-                format!("{shown} entries"),
+                crate::tool::count(shown, "entry", "entries"),
             )
         })
     }

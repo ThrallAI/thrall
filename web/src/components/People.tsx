@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import type { Engine, ReplyOf } from "../engine";
 import { dollars, monthStart, signInLink } from "../people";
 import { CopyButton } from "./CopyButton";
+import { Markdown } from "./Markdown";
 import { STEPS_FAILED, STEPS_WORKED } from "../constants";
 import { apply, emptyView, rows, stepsLine } from "../transcript";
 
@@ -226,10 +227,10 @@ function ChatReader({ chat, name, onClose }: { chat: Chat; name: string; onClose
               {item.text}
             </p>
           ) : item.kind === "assistant" ? (
-            <p key={item.id} className="th-reader-thrall">
+            <div key={item.id} className="th-reader-thrall">
               <span>Thrall</span>
-              {item.text}
-            </p>
+              <Markdown text={item.text} />
+            </div>
           ) : null;
         })}
       </div>
@@ -467,7 +468,8 @@ export function People({
           const spent = p.spent ?? 0;
           const hint = [
             owner ? "Runs this Thrall" : null,
-            `${p.phones} ${p.phones === 1 ? "phone" : "phones"}`,
+            `${p.phones ?? 0} ${p.phones === 1 ? "phone" : "phones"}`,
+            p.pcs ? `${p.pcs} ${p.pcs === 1 ? "PC" : "PCs"}` : null,
             p.monthly_limit != null ? `${dollars(spent)} of ${dollars(p.monthly_limit)} this month` : `${dollars(spent)} this month`,
             p.own_key ? (p.key_set ? "their own key" : "their own key (not set)") : null,
             p.model ? p.model : null,

@@ -142,6 +142,10 @@ pub const SKILL_SOURCE_USER: &str = "user";
 pub const SKILL_SOURCE_MY_WORK: &str = "my_work";
 /// `learned_from` for a skill made from the person's files.
 pub const SKILL_SOURCE_FILES: &str = "files";
+/// An import card's header path: a folder (ends in "/"), so clients show "Files in skills/".
+pub const SKILL_IMPORT_DIFF_PATH: &str = "skills/";
+/// Why an import from this computer is rated medium (not "learned from files").
+pub const SKILL_IMPORT_LOCAL_WHY: &str = "it comes from a folder on this computer";
 
 /// A learned skill's name: the job in this many words (`cast-to-tv`).
 pub const SKILL_NAME_MIN_WORDS: usize = 2;
