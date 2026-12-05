@@ -246,6 +246,9 @@ pub const HOME_TITLE: &str = "Home";
 pub const HOME_DATE_FORMAT: &str = "%a %-d %b";
 /// How a Home page's start day is stored.
 pub const HOME_DAY_FORMAT: &str = "%Y-%m-%d";
+/// How today reads on the prompt's "Today:" line ("Sunday 2026-12-06"): with the weekday, so
+/// Thrall doesn't have to work it out (it guessed wrong on 6 Dec 2026).
+pub const PROMPT_DAY_FORMAT: &str = "%A %Y-%m-%d";
 /// Characters besides letters and digits a person's name keeps in their Home folder's name.
 pub const HOME_NAME_KEEPS: &[char] = &[' ', '-', '_'];
 /// Milliseconds in a minute.

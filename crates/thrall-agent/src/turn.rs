@@ -1890,11 +1890,12 @@ fn shorten(line: &str) -> String {
     title
 }
 
-/// Today's date on this computer's clock (local time, not UTC) as YYYY-MM-DD, so a chat
-/// before midday in a timezone ahead of UTC doesn't think it's still yesterday.
+/// Today on this computer's clock (local time, not UTC) as "Sunday 2026-12-06", so a chat
+/// before midday in a timezone ahead of UTC doesn't think it's still yesterday, and the weekday
+/// isn't left to a guess.
 pub(crate) fn today() -> String {
     crate::home::today()
-        .format(crate::constants::HOME_DAY_FORMAT)
+        .format(crate::constants::PROMPT_DAY_FORMAT)
         .to_string()
 }
 
@@ -2153,8 +2154,10 @@ mod tests {
     #[test]
     fn today_is_a_plausible_date() {
         let d = today();
-        assert_eq!(d.len(), 10);
-        assert!(d.starts_with("20"));
+        let (weekday, date) = d.split_once(' ').unwrap();
+        assert!(weekday.ends_with("day"), "{d}");
+        assert_eq!(date.len(), 10);
+        assert!(date.starts_with("20"));
     }
 
     #[test]
