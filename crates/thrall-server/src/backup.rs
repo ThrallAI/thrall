@@ -423,6 +423,27 @@ fn move_retrying(from: &Path, to: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Move a file out of the way. One that's already gone counts as moved: a stopping engine's
+/// SQLite deletes its -wal and -shm files as it closes, which can land between our look and the
+/// move (Windows CI, PR #63).
+fn move_away(from: &Path, to: &Path) -> std::io::Result<()> {
+    let started = std::time::Instant::now();
+    loop {
+        if !from.exists() {
+            return Ok(());
+        }
+        match std::fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(_) if !from.exists() => return Ok(()),
+            Err(e) if started.elapsed() < RESTORE_WAIT => {
+                tracing::debug!(%e, path = %from.display(), "waiting to move it");
+                std::thread::sleep(RESTORE_RETRY);
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 /// At start, before anything opens the data folder: put back a backup [`stage`] got ready.
 /// What was there is kept in `before-restore-<when>`; returns that folder. A half-unpacked
 /// backup (the engine stopped while unpacking) is thrown away.
@@ -467,16 +488,11 @@ pub fn apply_pending(home: &Path) -> Result<Option<PathBuf>, String> {
             // The database's live files go with it, or SQLite would replay them onto the backup.
             for side in ["-wal", "-shm", "-journal"] {
                 let f = home.join(format!("{DB_FILE}{side}"));
-                if f.exists() {
-                    move_retrying(&f, &kept.join(format!("{DB_FILE}{side}")))
-                        .map_err(|e| format!("{DB_FILE}{side} is still in use: {e}"))?;
-                }
+                move_away(&f, &kept.join(format!("{DB_FILE}{side}")))
+                    .map_err(|e| format!("{DB_FILE}{side} is still in use: {e}"))?;
             }
         }
-        if here.exists() {
-            move_retrying(&here, &kept.join(&name))
-                .map_err(|e| format!("{name} is still in use: {e}"))?;
-        }
+        move_away(&here, &kept.join(&name)).map_err(|e| format!("{name} is still in use: {e}"))?;
         move_retrying(&entry.path(), &here)
             .map_err(|e| format!("Couldn't put {name} back: {e}"))?;
     }
@@ -532,5 +548,20 @@ mod tests {
         assert!(inside_path("../x").is_none());
         assert!(inside_path("/etc/x").is_none());
         assert!(inside_path("skills/../../x").is_none());
+    }
+
+    #[test]
+    fn a_file_that_is_already_gone_counts_as_moved() {
+        let dir = std::env::temp_dir().join(format!("thrall-move-away-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let gone = dir.join("thrall.db-wal");
+        let to = dir.join("kept-wal");
+        assert!(move_away(&gone, &to).is_ok());
+        assert!(!to.exists());
+        std::fs::write(&gone, b"x").unwrap();
+        assert!(move_away(&gone, &to).is_ok());
+        assert!(to.is_file() && !gone.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
