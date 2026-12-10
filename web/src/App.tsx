@@ -94,7 +94,8 @@ function saveFolder(folder: string): void {
 }
 
 const NEAR_BOTTOM_PX = 80;
-const CARD_MARK_PX = 160;
+// 41 dots × 4 pixels: the mark draws whole-pixel dots, so 160 would round down to 3 each.
+const CARD_MARK_PX = 164;
 const CONNECTING_MARK_PX = 96;
 
 export function App() {

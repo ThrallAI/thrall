@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.Dp
 import kotlin.math.PI
 import kotlin.math.abs
@@ -46,7 +47,10 @@ fun LivingMark(activity: String, size: Dp, unleashed: Boolean, modifier: Modifie
         val px = this.size.minDimension
         val n = if (size.value < SMALL_BELOW_DP) SMALL_GRID else if (unleashed) UNLEASHED_GRID else LARGE_GRID
         val cell = 2f / n
-        val step = px / n
+        // Every dot a whole number of screen pixels wide, starting on a pixel, so none smear.
+        val step = max(1, (px / n).toInt())
+        val off = ((px.toInt() - step * n) / 2).toFloat()
+        val square = step <= SQUARE_DOTS_UP_TO
         val time = (max(now, began) - began) / 1000f
         val since = if (unleashedAt[0] < 0) Float.POSITIVE_INFINITY else (max(now, unleashedAt[0]) - unleashedAt[0]) / 1000f
         val helmet = unleashed && activity != "done" && activity != "failed"
@@ -62,12 +66,19 @@ fun LivingMark(activity: String, size: Dp, unleashed: Boolean, modifier: Modifie
                 Ink.OK -> t.ok
                 Ink.ERR -> t.danger
             }
-            drawCircle(
-                color = colour,
-                radius = max(step * DOT_RADIUS, 0.6f),
-                center = Offset(step * (i + 0.5f), step * (j + 0.5f)),
-                alpha = if (kind == Ink.OFF) 1f else max(0.15f, min(1f, strength)),
-            )
+            val alpha = if (kind == Ink.OFF) 1f else max(0.15f, min(1f, strength))
+            if (square) {
+                // One pixel of gap, the rest dot.
+                val side = max(1, step - 1).toFloat()
+                drawRect(colour, Offset(off + step * i, off + step * j), Size(side, side), alpha)
+            } else {
+                drawCircle(
+                    color = colour,
+                    radius = step * DOT_RADIUS,
+                    center = Offset(off + step * (i + 0.5f), off + step * (j + 0.5f)),
+                    alpha = alpha,
+                )
+            }
         }
     }
 }
@@ -231,6 +242,7 @@ private const val SMALL_GRID = 15
 private const val UNLEASHED_GRID = 41
 private const val SMALL_BELOW_DP = 48f
 private const val DOT_RADIUS = 0.36f
+private const val SQUARE_DOTS_UP_TO = 3
 private const val HELMET_LIFT = 0.07f
 
 // When each beat of the unleashing ends (seconds), as on the computer.
