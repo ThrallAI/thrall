@@ -487,7 +487,7 @@ impl Tool for ListDir {
             if total == 0 {
                 out.push_str("(empty folder)");
             }
-            ToolOutput::ok(out, format!("{total} entries"))
+            ToolOutput::ok(out, crate::tool::count(total, "entry", "entries"))
         })
     }
 }

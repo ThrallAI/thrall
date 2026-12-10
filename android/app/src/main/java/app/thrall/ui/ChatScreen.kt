@@ -1207,7 +1207,8 @@ private fun Attached(refs: List<FileRef>, files: FileActions) {
 /** A file in the session's folder that a step made or changed, as a card: tap opens, hold for more. */
 @Composable
 private fun ChangedFile(diff: Diff, files: FileActions) {
-    if (diff.kind == "delete") return
+    // A path ending in "/" is a folder of files (a skill pack), not one file to open.
+    if (diff.kind == "delete" || diff.path.endsWith("/")) return
     val source = FileSource.Folder(files.session, diff.path)
     if (FileKinds.kind(diff.path) == FileKind.Image) {
         Picture(files, source)

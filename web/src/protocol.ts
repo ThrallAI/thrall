@@ -3220,6 +3220,10 @@ export interface PersonInfo {
    */
   own_key?: boolean;
   /**
+   * How many PCs joined as theirs.
+   */
+  pcs?: number;
+  /**
    * Their id.
    */
   person: string;

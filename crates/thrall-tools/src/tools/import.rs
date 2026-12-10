@@ -14,8 +14,8 @@ use thrall_protocol::Risk;
 
 use crate::constants::{
     GITHUB_ZIP_URL, IMPORT_SKILL, SKILL_DOWNLOADS_DIR, SKILL_FILE, SKILL_IMPORT_BIG_BYTES,
-    SKILL_IMPORT_SCRIPT_EXTS, SKILL_IMPORT_SHOW_MAX_BYTES, SKILL_IMPORT_SKIP_DIRS,
-    SKILL_PACK_MAX_DEPTH, SKILL_SOURCE_FILES,
+    SKILL_IMPORT_DIFF_PATH, SKILL_IMPORT_LOCAL_WHY, SKILL_IMPORT_SCRIPT_EXTS,
+    SKILL_IMPORT_SHOW_MAX_BYTES, SKILL_IMPORT_SKIP_DIRS, SKILL_PACK_MAX_DEPTH, SKILL_SOURCE_FILES,
 };
 use crate::paths::resolve;
 use crate::skills::Rating;
@@ -247,6 +247,12 @@ impl ImportSkill {
             .join("\n\n");
         let (mut rating, mut why) =
             crate::skills::rate(if web { "web" } else { SKILL_SOURCE_FILES }, &text);
+        if !web && rating == Rating::Medium {
+            // The source reason comes first; for a pack it's a folder here, not learned files.
+            if let Some(first) = why.first_mut() {
+                SKILL_IMPORT_LOCAL_WHY.clone_into(first);
+            }
+        }
         if !scripts.is_empty() {
             rating = Rating::High;
             why.push(format!("it brings scripts ({})", scripts.join(", ")));
@@ -264,7 +270,7 @@ impl ImportSkill {
     /// The card: what's added, from where, its rating and size, and every text file in full.
     fn card(ctx: &ToolContext, p: &Plan) -> Effect {
         let data = ctx.data_dir.as_deref();
-        let mut diff = crate::diff::make("skills", None, "");
+        let mut diff = crate::diff::make(SKILL_IMPORT_DIFF_PATH, None, "");
         diff.unified.clear();
         let mut unshown = Vec::new();
         let mut files = 0usize;

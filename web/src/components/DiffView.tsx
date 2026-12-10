@@ -15,7 +15,9 @@ function lineClass(line: string): string {
 
 export const DiffView = memo(function DiffView({ diff }: { diff: Diff }) {
   const lines = diff.unified.replace(/\n$/, "").split("\n");
-  const verb = diff.kind === "create" ? "New file" : diff.kind === "delete" ? "Deleted" : "Changed";
+  // A path ending in "/" is a folder of files (a skill pack): its diff holds each file in turn.
+  const folder = diff.path.endsWith("/");
+  const verb = folder ? "Files in" : diff.kind === "create" ? "New file" : diff.kind === "delete" ? "Deleted" : "Changed";
   return (
     <div className="th-diff" role="region" aria-label={`${verb}: ${diff.path}`}>
       <div className="th-diff-path">
