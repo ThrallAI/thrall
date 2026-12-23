@@ -347,7 +347,8 @@ fun ChatScreen(
             }) { Text(if (readReplies) "🔊" else "🔇", color = if (readReplies) t.accent else t.inkMuted) }
             TextButton(onClick = onFiles) { Text("Files", color = t.accent) }
         }
-        ModeBar(shown, onMode, extras.onKeepMode)
+        // Unleashed already runs everything without asking, so the mode bars would only repeat it.
+        if (!extras.unleashed) ModeBar(shown, onMode, extras.onKeepMode)
         if (extras.unleashed) {
             Row(
                 Modifier.fillMaxWidth().background(t.accentSoft).padding(horizontal = 16.dp, vertical = 6.dp),

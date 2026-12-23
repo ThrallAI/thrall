@@ -1150,7 +1150,9 @@ export function App() {
                 </button>
               </div>
             ) : null}
+            {/* Unleashed already runs everything without asking, so the mode bars would only repeat it. */}
             <ModeBanner
+              hidden={me?.unleashed ?? false}
               mode={view.mode}
               limit={view.modeLimit}
               offerAsk={view.offerAsk}
