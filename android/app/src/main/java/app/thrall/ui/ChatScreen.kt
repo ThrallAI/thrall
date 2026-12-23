@@ -463,6 +463,8 @@ fun ChatScreen(
             onStop = onStop,
             draft = extras.draft,
             onDraftTaken = extras.onDraftTaken,
+            unsent = extras.unsent,
+            onUnsent = extras.onUnsent,
             dictateNow = extras.dictateNow,
             onDictateStarted = extras.onDictateStarted,
         )
@@ -480,6 +482,9 @@ class ChatExtras(
     val onDraftTaken: () -> Unit,
     val dictateNow: Boolean,
     val onDictateStarted: () -> Unit,
+    /** What was typed here and not sent yet, and keeping it as it changes. */
+    val unsent: String = "",
+    val onUnsent: (String) -> Unit = {},
     /** Changing the last message: the next send replaces it. */
     val editing: Boolean = false,
     val onEdit: (String) -> Unit = {},
@@ -743,12 +748,16 @@ private fun Composer(
     onStop: () -> Unit,
     draft: String?,
     onDraftTaken: () -> Unit,
+    unsent: String,
+    onUnsent: (String) -> Unit,
     dictateNow: Boolean,
     onDictateStarted: () -> Unit,
 ) {
     val t = LocalTokens.current
     val context = LocalContext.current
-    var text by rememberSaveable { mutableStateOf("") }
+    // Starts with what was typed here before and not sent; every change is kept on the phone.
+    var text by rememberSaveable { mutableStateOf(unsent) }
+    LaunchedEffect(text) { onUnsent(text) }
     // Text shared in from another app joins whatever is already typed.
     LaunchedEffect(draft) {
         if (draft != null) {

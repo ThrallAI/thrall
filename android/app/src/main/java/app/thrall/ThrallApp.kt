@@ -43,6 +43,7 @@ class ThrallApp : Application() {
     @Volatile var visible = false
 
     lateinit var outbox: Outbox
+    lateinit var drafts: app.thrall.data.Drafts
         private set
 
     /** A chat a notification asked to open; the screen takes it and sets it back to null. */
@@ -76,6 +77,7 @@ class ThrallApp : Application() {
         stay = StaySettings(this)
         notifier = Notifier(this, connection, lock) { visible }
         outbox = Outbox(this, connection)
+        drafts = app.thrall.data.Drafts(this)
         connection.start()
         val scope = appScope
         notifier.start(scope)

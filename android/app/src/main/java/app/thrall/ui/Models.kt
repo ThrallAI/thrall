@@ -212,6 +212,7 @@ class ChatModelView(
     private val uploads: Uploads,
     private val phoneFiles: PhoneFiles,
     private val outbox: Outbox,
+    private val drafts: app.thrall.data.Drafts,
 ) {
     /** Messages typed for this chat while offline, waiting to go. */
     val queued: StateFlow<List<Queued>> = outbox.items.map { all -> all.filter { it.session == session } }
@@ -228,6 +229,12 @@ class ChatModelView(
     fun draftTaken() {
         _draft.value = null
     }
+
+    /** What was typed here and not sent yet (kept on the phone). */
+    fun unsent(): String = drafts.get(session)
+
+    /** Keep what's in the message bar, so leaving the chat doesn't lose it. */
+    fun keepUnsent(text: String) = drafts.set(session, text)
 
     /** Take back a message that hasn't gone yet. */
     fun unqueue(id: String) = outbox.remove(id)
