@@ -43,6 +43,7 @@ class ThrallApp : Application() {
     @Volatile var visible = false
 
     lateinit var outbox: Outbox
+        private set
     lateinit var drafts: app.thrall.data.Drafts
         private set
 
