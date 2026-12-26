@@ -228,39 +228,6 @@ impl ToolCallAssembler {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn assembles_calls_from_pieces() {
-        let mut a = ToolCallAssembler::default();
-        a.push(ToolCallDelta {
-            index: 0,
-            id: Some("c1".into()),
-            name: Some("read_file".into()),
-            arguments: "{\"pa".into(),
-        });
-        a.push(ToolCallDelta {
-            index: 1,
-            id: None,
-            name: Some("list_dir".into()),
-            arguments: "{}".into(),
-        });
-        a.push(ToolCallDelta {
-            index: 0,
-            id: None,
-            name: None,
-            arguments: "th\":\"a\"}".into(),
-        });
-        let calls = a.finish();
-        assert_eq!(calls.len(), 2);
-        assert_eq!(calls[0].name, "read_file");
-        assert_eq!(calls[0].arguments, "{\"path\":\"a\"}");
-        assert_eq!(calls[1].id, "call_1");
-    }
-}
-
 /// A request to make (or edit) pictures.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageRequest {
@@ -314,4 +281,37 @@ pub struct SpeechReply {
     pub wav: Vec<u8>,
     /// Tokens and cost.
     pub usage: TokenUsage,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn assembles_calls_from_pieces() {
+        let mut a = ToolCallAssembler::default();
+        a.push(ToolCallDelta {
+            index: 0,
+            id: Some("c1".into()),
+            name: Some("read_file".into()),
+            arguments: "{\"pa".into(),
+        });
+        a.push(ToolCallDelta {
+            index: 1,
+            id: None,
+            name: Some("list_dir".into()),
+            arguments: "{}".into(),
+        });
+        a.push(ToolCallDelta {
+            index: 0,
+            id: None,
+            name: None,
+            arguments: "th\":\"a\"}".into(),
+        });
+        let calls = a.finish();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0].name, "read_file");
+        assert_eq!(calls[0].arguments, "{\"path\":\"a\"}");
+        assert_eq!(calls[1].id, "call_1");
+    }
 }
