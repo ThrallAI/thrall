@@ -7,9 +7,10 @@ number (0.2.0) and a fix-only release bumps the last (0.1.1).
 
 ## [Unreleased]
 
-Phone app 0.5.3: everything in 0.5.2 (Unleashed with the red bar and Chain him, folded steps,
-chat export and backups, the empty-reply fix from 0.4.0), plus the crisper living mark and the
-local date, status and "not connected yet" fixes.
+Phone app 0.5.4: everything in 0.5.3 (Unleashed with the red bar and Chain him, folded steps,
+chat export and backups, the crisper living mark, the empty-reply, local date, status and "not
+connected yet" fixes), plus the Full auto bar hidden while Unleashed is on and each chat keeping
+its unsent text.
 
 ### Added
 
