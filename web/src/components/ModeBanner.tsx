@@ -1,22 +1,26 @@
 // Above the message box: a red bar while Full auto is on (with how long it lasts and a Stop), or,
-// after a task ends in a mode that doesn't ask, an offer to go back to Ask.
+// after a task ends in a mode that doesn't ask, an offer to go back to Ask. Neither shows while
+// Unleashed is on: that bar already says nothing asks.
 
 import { MODE_LABELS, MODE_UNTIL_MANUAL, MODE_UNTIL_TIME } from "../constants";
 import type { ModeLimit } from "../protocol";
 
 export function ModeBanner({
+  hidden,
   mode,
   limit,
   offerAsk,
   onAsk,
   onKeep,
 }: {
+  hidden: boolean;
   mode: string;
   limit: ModeLimit | null;
   offerAsk: boolean;
   onAsk: () => void;
   onKeep: () => void;
 }) {
+  if (hidden) return null;
   if (mode === "full_auto") {
     return (
       <div className="th-modebar is-full_auto" role="status">

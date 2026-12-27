@@ -225,7 +225,7 @@ private fun Main(app: ThrallApp, connected: Boolean) {
     // Each conversation gets its own scope, ended (and detached) when it leaves the stack.
     val chatScope = remember(chatSession) { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     val chat = remember(chatSession) {
-        chatSession?.let { ChatModelView(app.connection, it, chatScope, app.uploads, app.phoneFiles, app.outbox) }
+        chatSession?.let { ChatModelView(app.connection, it, chatScope, app.uploads, app.phoneFiles, app.outbox, app.drafts) }
     }
     DisposableEffect(chat) {
         onDispose {
@@ -409,6 +409,8 @@ private fun Main(app: ThrallApp, connected: Boolean) {
                     onUnqueue = model::unqueue,
                     draft = draft,
                     onDraftTaken = model::draftTaken,
+                    unsent = model.unsent(),
+                    onUnsent = model::keepUnsent,
                     dictateNow = dictateIn == screen.session,
                     onDictateStarted = { dictateIn = null },
                     editing = editing,

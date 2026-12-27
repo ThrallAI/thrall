@@ -34,6 +34,9 @@ local date, status and "not connected yet" fixes.
   to Thrall to correct, once.
 - Installing from a folder on this computer (`pip install -e .`, `cargo install --path .`) is an
   everyday install, not an unofficial one.
+- While Unleashed is on, the Full auto bar and the back-to-Ask offer are hidden (desktop and
+  phone).
+- Phone: each chat keeps its unsent text when you go back, open a picture or close the app.
 
 ## [0.4.0] - 2026-12-04
 
