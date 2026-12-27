@@ -26,8 +26,8 @@ android {
         targetSdk = 37
         // Raise versionCode for every APK that goes to a phone: the app only offers an update that's
         // newer than itself, and Android refuses to install an older one over it.
-        versionCode = 10
-        versionName = "0.5.3"
+        versionCode = 11
+        versionName = "0.5.4"
     }
 
     signingConfigs {
